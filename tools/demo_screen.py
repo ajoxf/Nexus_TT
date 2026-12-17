@@ -53,8 +53,28 @@ def scene():
     return rig
 
 
+def setup_scene():
+    """What the trader sees first: TT's matches to confirm, one refused
+    (a contract of a different size), a LIVE account waiting for its
+    typed go-ahead."""
+    rig = Rig(pathlib.Path(tempfile.mkdtemp()), phase=4, confirm=False,
+              start=False, account={'name': 'orient-live',
+                                    'tt_account': 'ORI-L1',
+                                    'environment': 'LIVE'})
+    rig.raw['accounts'].insert(0, {'name': 'orient-sim',
+                                   'tt_account': 'ORI-S1',
+                                   'environment': 'SIM'})
+    for tt in (rig.tt, rig.live):
+        tt.add_instrument('2001', 'HO Feb27', 0.0001, 4200)   # wrong size
+    rig.start()
+    rig.mappings.confirm('1001', rig.clock())
+    rig.on('SIM', account='orient-sim')
+    rig.run(2)
+    return rig
+
+
 if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8030
-    rig = scene()
+    rig = setup_scene() if 'setup' in sys.argv[2:] else scene()
     app = create_app(rig.mirror)
     app.run(host='127.0.0.1', port=port)

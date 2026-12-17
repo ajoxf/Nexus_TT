@@ -41,8 +41,15 @@ class DeskClient:
         try:
             response = self.session.get(self.base_url + path,
                                         timeout=self.timeout)
+        except requests.ConnectionError:
+            raise DeskError(f'the desk is not running at '
+                            f'{self.base_url}') from None
+        except requests.Timeout:
+            raise DeskError(f'the desk did not answer in '
+                            f'{self.timeout:g}s') from None
         except requests.RequestException as e:
-            raise DeskError(f'the desk did not answer: {e}') from None
+            raise DeskError(f'the desk did not answer: '
+                            f'{type(e).__name__}') from None
         return response
 
     def status(self):
