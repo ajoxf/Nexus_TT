@@ -6,7 +6,7 @@ Status: DESIGN, for review. Nothing is built. Details marked
 **[confirm]** depend on TT's documentation (behind TT's login) or on
 Orient, and must be checked before the phase that needs them.
 
-Revision 2 (after reading the desk repo, `ajoxf/IBKR_StatArb`, and
+Revision 3 (as built). Revision 2 (after reading the desk repo, `ajoxf/IBKR_StatArb`, and
 W3's `mirror.py` at `7f5668c^`). Changed from revision 1:
 - a close needs the desk to SAY it closed; a missing position is an
   alert, never a close (section 2);
@@ -14,18 +14,20 @@ W3's `mirror.py` at `7f5668c^`). Changed from revision 1:
 - builds on the desk's existing `ttbridge` (TT .NET SDK, prices only):
   its contract matching, its TT prices, and the .NET SDK as the first
   choice for the order side (sections 1, 3, 5, 8);
-- exits priced from TT's own prices, so closes work with IBKR down;
+- every price is TT's own: caps, pay-ups and exits come from TT's book
+  (IBKR plays no part in the Mirror);
 - a separate TT user and key for orders (sections 7, 12);
-- ratio pairs and part fills, restart look-up across attempts, price
-  units per product, listed-spread direction, open P&L in the loss
-  limit, part closes, exchange breaks, the late window's clock.
+- part fills on ratio pairs handled as W3's mirror and Mirror-MT5
+  (section 3), restart look-up across attempts, listed-spread
+  direction, open P&L in the loss limit, part closes, exchange breaks,
+  the late window's clock.
 
 ---
 
 ## 1. The decision: this repository, beside the desk, not inside it
 
 **This repository (`Nexus_TT`), run as its own program on the same
-Windows PC.** The IBKR desk is unchanged in phases 1 and 2 and keeps
+Windows PC.** The desk is unchanged in phases 1 and 2 and keeps
 its hard rule: no order path anywhere, enforced by
 `test_no_order_path.py`. That test also scans the desk's `ttbridge/`
 folder, so the Mirror's order code cannot live there.
@@ -59,7 +61,7 @@ itself stays prices-only and is not changed.
    127.0.0.1:8020          ▼                                 │   │ positions,
                         NEXUS TT Mirror (Python) ──► TT order service (C#,
                          127.0.0.1:8030              .NET SDK, local only)
-                           │                          127.0.0.1:8031
+                           │                          SIM 8031, LIVE 8032
                            └──► writes each TT fill price back to the
                                 desk (the desk's own "TT fill" command)
 ```
@@ -80,10 +82,10 @@ The Mirror reads the desk's recorded book (`/api/status`) every second.
 and took "not in the list" as "closed" (`observe()`, line ~401). Read
 over HTTP from another program, a desk restart, a database still
 loading or a half-built answer can return a valid but empty book, and
-"missing means closed" would flatten every TT copy. So the Mirror needs
-the REC-n listed as closed (with its exit reason and time), from
-`/api/status` or a small read-only "closed since" call on the desk
-**[confirm what the desk already serves]**. A book that is empty, or
+"missing means closed" would flatten every TT copy. So the Mirror asks the
+desk's own record, `GET /api/position/<REC-n>` (the desk already serves
+it), and closes only when that record carries a close time. "No such
+position", an error or no answer is UNKNOWN, never closed. A book that is empty, or
 lost several positions at once, while the desk says it is running, is
 treated as **suspect**: alert, no closes, no new copies.
 
@@ -123,8 +125,7 @@ and the desk records it. Exits record themselves.
   Algo entries automatically"**, per ladder, OFF by default. The desk
   still sends nothing itself; it records, and the Mirror follows. This
   matches CLAUDE.md's own rule ("an Algo entry RECORDS") and is the
-  only desk change in the plan, apart from the "closed since" read if
-  the desk does not already list closed positions.
+  only desk change in the plan.
 
 ## 3. Execution in TT: no maker or taker
 
@@ -133,13 +134,11 @@ crypto exchanges do (**[confirm]** with Orient for ICE and INE), so W3's
 maker logic is not needed. Mirror's **TAKER** style is the base, with
 two better options where they exist.
 
-**Prices.** Order prices come from **TT's own prices** (the Mirror's
-TT service, or the desk's `ttbridge` feed), checked against the desk's
-IBKR prices. Both are the same exchange book; if they differ by more
-than a tick or two, new copies wait. If IBKR is down, TT's prices are
-still there, so **closes can still be priced**. If TT's prices are
-stale, entries stop; exits use the last good TT price plus the exit
-pay-up and alert.
+**Prices: TT's only.** Every order price, cap and pay-up comes from
+TT's own book, through the Mirror's TT service, in TT's own units. The
+desk's prices are not used, so there is nothing to convert. If TT's
+prices are stale (`price_stale_sec`), entries stop; exits use the last
+TT price plus the exit pay-up and alert.
 
 **Style 1: exchange-listed spread (where it exists AND trades).**
 Calendars (CL, HO, RB, NG, ZC, ZW, KE, ZS, KC...) and some
@@ -160,23 +159,32 @@ listed as a spread in the ratio used).
 1. The **less liquid leg first** (set per pair; default: the leg with
    the wider bid-ask in the desk's own records).
 2. Sent as a **LIMIT at the touch plus pay-up ticks** (default 1),
-   never a pure market order. Its price is capped: no worse than the
-   desk's recorded price for that leg plus `max_slip_ticks` (default 2).
+   never a pure market order. Its price is capped: no worse than TT's
+   touch when the copy started plus `max_slip_ticks` (default 2).
 3. As soon as it fills (in part or in full), the **hedge leg** is sent
-   for the matching quantity, the same way, with its own cap.
-   **Ratio pairs:** the hedge is sent only in whole steps of the pair's
-   ratio (a 3:2 pair hedges 2 for each 3 filled). A first-leg part
-   fill that is not a whole step waits; at the timeout, the part that
-   does not make a whole step is closed again (rule 2).
+   for what the first leg actually FILLED, the same way, with its own
+   cap. **Part fills, as W3's mirror and Mirror-MT5:** the hedge
+   follows the first leg's fills in whole steps of the pair's ratio (a
+   3:2 pair hedges 2 for each 3 filled). When both legs are done, the
+   copy is ON at the whole steps filled on BOTH legs (W3 sized the
+   hedge to what filled the same way); contracts left over on either
+   leg (a first-leg fill of 4 on a 3:2 step) are closed again at once.
+   Below `min_matched_fraction` of the wanted size (Mirror-MT5's
+   MIN_MATCHED_FRACTION; default 0, as W3: any whole step is kept) the
+   whole copy is unwound instead.
 4. **Timeouts:** first leg unfilled after `leg_timeout_sec` (default
    5 s) is cancelled; anything filled is hedged or closed as in 3, and
    the copy is skipped if nothing filled. A hedge leg unfilled after its
-   timeout is re-priced up to `hedge_max_ticks` (default 4) beyond the
-   cap. Still unfilled, the filled first leg is **closed at once**
-   (rule 2) and the trader alerted.
-5. **Exits** use the same two steps, but an exit **must** get out: no
-   cap, no skip, re-price from TT's prices until filled, alert after
-   `exit_alert_sec`.
+   timeout is re-priced one tick at a time up to `hedge_max_ticks`
+   (default 4) beyond the cap. Still unfilled, what is on is **closed
+   at once** (rule 2) and the trader alerted. A hedge TT REFUSES is not
+   re-priced: it unwinds at once (Mirror-MT5: only a refusal unwinds;
+   slow is re-priced).
+5. **Exits** send both legs at once (section 4) and **must** get out:
+   no cap, no skip, re-priced from TT's prices every `exit_reprice_sec`
+   until filled, alert after `exit_alert_sec`. One rule (the
+   "reducer") takes every leg down to its target: exits, unwinds,
+   left-over contracts, part closes and Flatten all.
 6. **Exchange hours.** Orders are sent only while the product trades
    (the desk's CME hours rules). An exit that falls in a daily break or
    a halt is **queued** and sent at the reopen, with an alert. An entry
@@ -206,19 +214,17 @@ what TT already holds).
 
 ## 5. Contracts: picked once, never guessed
 
-- Each desk pair's legs are IBKR `conId`s. The Mirror maps each to a
+- Each desk pair's legs are the desk's contract ids. The Mirror maps each to a
   **TT instrument**, starting from the matches the desk's `ttbridge`
   Stage 1 COMPARE already made, and **shown to the trader to confirm
   once** (TT name, expiry, multiplier beside the desk's).
-- **Price units and ticks are checked per product**: tick size, and
-  how each side shows the price (cents or dollars for grains, 32nds for
-  rates, dollars a gallon for HO and RB, display factors in TT). A
-  test per product converts a desk price to the TT price and back
-  before any cap or pay-up is used on it.
-- A leg with **no confirmed mapping, a different expiry, a different
-  multiplier or an unchecked price unit is refused**, and the pair is
-  not followed, with the reason on the screen. The desk's GC / MGC rule
-  applies here too.
+- Prices are never converted (section 3: TT's only), so there is no
+  price unit to check. What is checked is that it is the SAME contract:
+  the month, and the contract size (the desk's multiplier against TT's
+  point value), in every TT environment the Mirror uses.
+- A leg with **no confirmed mapping, a different month or a different
+  contract size is refused**, and the pair is not followed, with the
+  reason on the screen. The desk's GC / MGC rule applies here too.
 - **A roll is a new mapping**, confirmed again, as the desk treats a
   roll as a new pair.
 - Listed spreads (Style 1) are mapped the same way, with their
@@ -265,7 +271,7 @@ what TT already holds).
 |---|---|---|
 | Desk unreachable > 10 s | Stopped | Held; alert. Closed when the desk shows the close again |
 | Desk answers, but the book is empty or lost several positions at once | Stopped | **Held, never closed on this alone**; alert until the desk shows them open or closed |
-| IBKR disconnected (desk says so) | Stopped (the desk itself withholds entries) | Desk exits still flow; priced from TT, so closes still go |
+| The desk's own price feed down | The desk itself records no entries | Desk exits still flow; priced from TT, so closes still go |
 | TT prices stale (bridge or Mirror service) | Stopped | Closes use last good price plus pay-up; alert |
 | TT disconnected or login expired | Stopped | Re-connect; alert; nothing assumed |
 | TT position differs from what the Mirror expects | Stopped for that pair | Alert with both figures; no automatic "fix" beyond the unwind rule |
@@ -273,7 +279,7 @@ what TT already holds).
 
 **Reconciliation:** every 30 s (and after any error) the Mirror reads
 TT's positions and fills and compares them with its state. A mismatch
-is shown in TT's own figures and IBKR-style plain words.
+is shown in TT's own figures and plain words.
 
 **Telegram:** the same rule as the desk. It may switch the Mirror OFF
 (and say what it did), never open a trade.
@@ -364,12 +370,13 @@ written back as TT gives them.
   - OFF stops new copies, and still closes;
   - limits stop new, never closes; open P&L counts toward the loss
     limit;
-  - unmapped, mismatched or unit-unchecked contract refused;
-  - price conversion desk to TT and back for every followed product;
+  - unmapped or mismatched (month, contract size) contract refused;
+  - part fills on a ratio pair: whole steps kept, the rest trimmed;
+    under `min_matched_fraction` all unwound;
   - listed-spread direction: a desk "buy" maps to the right TT side;
   - ratio broken by rounding: skipped;
   - exit in an exchange break: queued, sent at the reopen;
-  - exits priced with IBKR down;
+  - exits priced from a stale TT price still go (and say so);
   - (REST) rate limiter never exceeds the budget.
 - Then **SIM in TT's test environment** for at least two weeks of real
   signals before LIVE.

@@ -1,0 +1,25 @@
+{
+  "desk_url": "http://127.0.0.1:8010",
+  "port": 8030,
+  "phase": 1,
+  "tt_services": {
+    "SIM":  {"host": "127.0.0.1", "port": 8031},
+    "LIVE": {"host": "127.0.0.1", "port": 8032}
+  },
+  "open_window_sec": 20,
+  "leg_timeout_sec": 5,
+  "pay_up_ticks": 1,
+  "max_slip_ticks": 2,
+  "hedge_max_ticks": 4,
+  "exit_alert_sec": 30,
+  "min_matched_fraction": 0.0,
+  "telegram": null,
+  "accounts": [
+    {"name": "main", "tt_account": "YOUR-TT-ACCOUNT-ID", "environment": "SIM",
+     "multiple": 1, "max_leg_qty": 2, "max_open": 2, "max_copies_day": 6,
+     "daily_loss": 2000, "max_margin": null}
+  ],
+  "pairs": {
+    "THE-DESK-PAIR-KEY": {"follow": false, "first_leg": null, "listed_spread": null}
+  }
+}
