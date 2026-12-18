@@ -589,8 +589,8 @@
       : (tg.token_set ? '<b class="problem-text">NOT RUNNING</b>'
         : '<b>OFF</b> — no bot token yet');
     return '<h3>Telegram <small>alerts and the desk menu on your phone; ' +
-      'it can switch an Algo OFF / SIGNALS and change its settings, ' +
-      'never place an order</small></h3>' +
+      'it can switch an Algo (LIVE asks twice), change a pair, ' +
+      'flatten a pair or KILL ALL; it never opens a position</small></h3>' +
       '<table class="grid-form tg-form"><thead><tr><th>Bot token</th>' +
       '<th>Allowed Telegram user ids</th><th>Status</th><th></th></tr>' +
       '</thead><tbody><tr>' +
