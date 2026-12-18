@@ -1,4 +1,4 @@
-# NEXUS IB - futures spread signals. The PowerShell launcher, for a desk
+# NEXUS TT - futures spread terminal. The PowerShell launcher, for a desk
 # that prefers it to START-TRADING.bat. Same rules: the safety tests run
 # first and the desk does NOT start if one fails.
 #

@@ -1,7 +1,8 @@
 @echo off
-REM  NEXUS TT - futures spread signals. Double-click this to start the desk.
-REM  It reads prices from the TT bridge and never sends an order:
-REM  every trade is placed by hand in TT and RECORDED here.
+REM  NEXUS TT - futures spread terminal. Double-click this to start the desk.
+REM  Prices and orders go through the Nexus TT bridge (ttbridge\), which
+REM  must already be running. The Algo starts OFF; nothing is sent
+REM  automatically until a ladder is switched to LIVE and confirmed.
 REM
 REM  It does the whole start: finds a Python, brings the dependencies up
 REM  to date, checks the machine can actually connect, runs the safety
@@ -27,13 +28,13 @@ REM  turns anything else into mojibake in the one message that matters.
 setlocal
 chcp 65001 >nul
 set "PYTHONIOENCODING=utf-8"
-title NEXUS TT - futures spread signals
+title NEXUS TT - futures spread terminal
 cd /d "%~dp0"
 color 0F
 
 echo.
 echo   =====================================================
-echo     NEXUS TT - futures spread signals - starting up
+echo     NEXUS TT - futures spread terminal - starting up
 echo   =====================================================
 echo.
 
