@@ -159,8 +159,6 @@ DEFAULT_SETTINGS = {
     'MARGIN_STALE_DAYS': 30,
     #: IBKR streams a limited number of market-data lines at once (100
     #: on most accounts). Said on the screen before the limit is reached.
-    'IB_LINE_LIMIT': 100,
-    'IB_LINE_WARN': 0.8,
     'ACCOUNT_INFO_CACHE_SEC': 5.0,     # an IPC round trip; do not poll it
 
     # --- execution ----------------------------------------------------
@@ -420,14 +418,6 @@ DEFAULT_SETTINGS = {
     # data is chosen. On, it reads ForexFactory and the US agencies and
     # shows high-impact releases on the desk and in Telegram.
     'CALENDAR_ON': False,
-    #: TT's own prices through the Nexus TT bridge (`ttbridge/`, the
-    #: trader's TT .NET SDK app key): OFF, or COMPARE - TT's bid / ask
-    #: beside IBKR's on each leg in the Algo window. Signals and
-    #: recordings still read IBKR. Read only: the bridge has no order
-    #: path. Takes effect when the engine restarts.
-    'TT_PRICES': 'OFF',
-    #: Where the bridge listens, on this PC only.
-    'TT_BRIDGE_PORT': 8020,
     'CALENDAR_ALERT_MIN': 15.0,
     # Whose high-impact events ForexFactory adds: the G10 currencies.
     'CALENDAR_CURRENCIES': 'USD,EUR,JPY,GBP,CHF,CAD,AUD,NZD,SEK,NOK',
@@ -482,73 +472,61 @@ STRUCTURAL_SETTINGS = ('POLL_INTERVAL_SEC',)
 
 
 class AccountConfig:
-    """One PRICE SOURCE: Interactive Brokers (IB Gateway or TWS), or the
-    built-in simulator for the demo.
+    """The ONE TT account (through the Nexus TT bridge), or the built-in
+    simulator for the demo.
 
-    Nothing here is a secret and nothing logs in: the trader logs into IB
-    Gateway / TWS themselves, and no IBKR password is ever stored or
-    seen. The connection settings live in `.env` (IB_APP, IB_HOST,
-    IB_PORT, IB_CLIENT_ID, IB_PAPER), editable from the Exchanges page.
+    Nothing here is a secret and nothing logs in: the bridge logs in to
+    TT with the trader's own TT .NET SDK app key, which lives in `.env`
+    (TT_APP_KEY) and is read by the bridge alone - never by this
+    program, never logged. Where the bridge listens and which TT
+    environment it is on live in `.env` too (TT_BRIDGE_HOST,
+    TT_BRIDGE_PORT, TT_ENVIRONMENT), editable from the Exchanges page.
     """
 
-    #: The default ports: (live, paper).
-    PORTS = {'GATEWAY': (4001, 4002), 'TWS': (7496, 7497)}
+    DEFAULT_PORT = 8040
 
     def __init__(self, name, exchange=None, **_ignored):
         self.name = name
-        word = str(exchange or 'IBKR').strip().upper()
-        #: 'IBKR' or 'SIM'. (An older config's 'ibkr' reads as IBKR.)
-        self.exchange = 'SIM' if word == 'SIM' else 'IBKR'
+        word = str(exchange or 'TT').strip().upper()
+        #: 'TT' or 'SIM'.
+        self.exchange = 'SIM' if word == 'SIM' else 'TT'
 
     @property
     def is_sim(self):
         return self.exchange == 'SIM'
 
     @property
-    def app(self):
-        word = os.environ.get('IB_APP', 'GATEWAY').strip().upper()
-        return 'TWS' if word == 'TWS' else 'GATEWAY'
-
-    @property
     def host(self):
-        return os.environ.get('IB_HOST', '').strip() or '127.0.0.1'
-
-    @property
-    def paper(self):
-        return os.environ.get('IB_PAPER', 'false').strip().lower() in (
-            '1', 'true', 'yes', 'paper')
+        return os.environ.get('TT_BRIDGE_HOST', '').strip() or '127.0.0.1'
 
     @property
     def port(self):
-        """IB_PORT, or the default for the app and the account: IB
-        Gateway 4001 live / 4002 paper, TWS 7496 live / 7497 paper."""
-        raw = os.environ.get('IB_PORT', '').strip()
-        if raw:
-            try:
-                return int(raw)
-            except ValueError:
-                pass
-        live, paper = self.PORTS[self.app]
-        return paper if self.paper else live
+        raw = os.environ.get('TT_BRIDGE_PORT', '').strip()
+        try:
+            return int(raw) if raw else self.DEFAULT_PORT
+        except ValueError:
+            return self.DEFAULT_PORT
 
     @property
-    def client_id(self):
-        raw = os.environ.get('IB_CLIENT_ID', '').strip()
-        try:
-            return int(raw) if raw else 17
-        except ValueError:
-            return 17
+    def environment(self):
+        """TT's environment, as the bridge is told it: ProdLive, or a
+        test environment (UatCert, ProdSim)."""
+        return os.environ.get('TT_ENVIRONMENT', '').strip() or 'ProdSim'
+
+    @property
+    def paper(self):
+        return not self.environment.lower().startswith('prodlive')
 
     @property
     def has_api_key(self):
-        """No key: IBKR is reached over a local socket the trader's own
-        logged-in IB Gateway / TWS opens."""
-        return True
+        """Whether `.env` holds a TT app key - the VALUE is never read
+        here, only that one is there."""
+        return bool(os.environ.get('TT_APP_KEY', '').strip())
 
     def describe(self):
-        return {'exchange': self.exchange, 'app': self.app,
-                'host': self.host, 'port': self.port,
-                'client_id': self.client_id, 'paper': self.paper}
+        return {'exchange': self.exchange, 'host': self.host,
+                'port': self.port, 'environment': self.environment,
+                'paper': self.paper, 'has_api_key': self.has_api_key}
 
     def to_dict(self):
         return {'exchange': self.exchange}

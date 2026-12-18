@@ -95,13 +95,11 @@ def test_an_overnight_close_flattens_by_ticket(engine, pair, legs):
 
     assert events[0]['action'] == 'overnight_close'
     assert events[0]['ok']
-    # The close is RECORDED against the position's own REC ticket.
-    position = result.position
-    assert events[0]['position'] == position.position_id
-    assert position.position_id.startswith('REC-')
-    assert not position.is_open
-    assert position.close_reason == 'OVERNIGHT_CLOSE'
-    assert coordinator.book.positions(pair.key) == []
+    assert legs['acct_a'].broker.open_positions() == []
+    assert legs['acct_b'].broker.open_positions() == []
+    # Closed by ticket, never by an offsetting order.
+    assert [e['action'] for e in legs['acct_b'].broker.sent] == \
+        ['market', 'close']
 
 
 def test_no_guard_withholds_an_overnight_close(engine, pair, legs):
@@ -118,8 +116,7 @@ def test_no_guard_withholds_an_overnight_close(engine, pair, legs):
     events = coordinator.run_session_cutoff()
 
     assert events[0]['ok']
-    assert not result.position.is_open
-    assert coordinator.book.positions(pair.key) == []
+    assert legs['acct_a'].broker.open_positions() == []
 
 
 def test_CONTROL_allow_keeps_the_position_through_the_cutoff(engine, pair):

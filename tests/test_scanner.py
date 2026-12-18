@@ -328,7 +328,9 @@ import json  # noqa: E402
 from tttrader import config as cfg  # noqa: E402
 from tttrader.coordinator import Coordinator  # noqa: E402
 from tttrader.legs import LocalLeg  # noqa: E402
-from tttrader.simfeed import SimFeed  # noqa: E402
+from tttrader.simfeed import SimFeed
+from tttrader.tt_broker import TTBroker
+from tttrader.tt_sim import SimTT  # noqa: E402
 
 
 class Clock:
@@ -348,8 +350,9 @@ def engine(tmp_path):
     config.settings.update(SCAN_DIR=str(tmp_path / 'scan'),
                            SCAN_GROUPS=['Grains'], SPREAD_DAY_SYNC=True,
                            SCAN_START_DELAY_SEC=300.0)
-    sim = SimFeed(config.accounts['sim'])
-    leg = LocalLeg(sim)
+    sim = SimTT(config.accounts['sim'])
+    leg = LocalLeg(TTBroker(config.accounts['sim'], sim,
+                            ledger_path=str(tmp_path)))
     assert leg.connect()
     clock = Clock(1_800_000_000.0)
 

@@ -324,7 +324,7 @@
     if (!result) { return; }
     var data = result.data || {};
     if (result.ok === false || data.refused) { return sound('refused'); }
-    if (data.tt || data.position) { return sound('filled'); }
+    if (data.position) { return sound('filled'); }
     if (data.order) { return sound('placed'); }
     if (data.cancelled !== undefined || data.closed !== undefined) {
       return sound('cancelled');
@@ -344,92 +344,27 @@
     el('toasts').appendChild(box);
   }
 
-  function signalToast(key, alert, words) {
-    /* An ENTRY signal: the trade spelled out for TT, and ONE click to
-     * record it once the trader has placed it ("Record it"). Ignoring it
-     * records nothing; the signal journal keeps it either way. */
-    var box = document.createElement('div');
-    box.className = 'toast signal';
-    box.innerHTML = '<span class="dismiss">&times;</span>';
-    box.appendChild(toastStamp(alert.at));
-    box.appendChild(document.createTextNode(words + ' '));
-    var record = document.createElement('button');
-    record.type = 'button';
-    record.className = 'record-it';
-    record.textContent = 'Record it';
-    record.title = 'You placed this in TT: record both legs at the price '
-      + 'on screen now. Correct them to the TT fills on the Positions tab.';
-    record.addEventListener('click', function (e) {
-      e.stopPropagation();
-      record.disabled = true;
-      send('record_signal', {pair: key, alert_id: alert.id},
-           function () { box.remove(); });
-    });
-    box.appendChild(record);
-    box.addEventListener('click', function () { box.remove(); });
-    el('toasts').appendChild(box);
-  }
-
-  function renderIbBadge() {
-    /* IBKR, in the one place that is always on screen: CONNECTED or
-     * DISCONNECTED, and the market-data lines in use against the limit. */
-    var badge = el('ib-badge');
+  function renderTtBadge() {
+    /* TT, in the one place that is always on screen: CONNECTED or
+     * DISCONNECTED, and the TT environment (ProdSim / ProdLive). */
+    var badge = el('tt-badge');
     if (!badge) { return; }
     var feeds = (state.snapshot || {}).feed || {};
     var names = Object.keys(feeds);
     if (!names.length) {
-      badge.textContent = 'IBKR —';
-      badge.className = 'ib-badge off';
+      badge.textContent = 'TT \u2014';
+      badge.className = 'tt-badge off';
       return;
     }
     var down = names.filter(function (n) { return !feeds[n].connected; });
-    var lines = feeds[names[0]].lines;
-    var warn = names.map(function (n) { return feeds[n].lines_warning; })
-      .filter(Boolean)[0];
-    badge.textContent = 'IBKR ' + (down.length ? 'DISCONNECTED'
-      : 'CONNECTED') + (lines ? ' · ' + lines[0] + '/' + lines[1] + ' lines'
-      : '');
-    badge.className = 'ib-badge ' + (down.length ? 'down'
-      : (warn ? 'warn' : 'up'));
-    badge.title = warn || (down.length
-      ? 'IBKR is not connected — is IB Gateway / TWS running and logged ' +
-        'in? Exit alerts stand on the last prices.'
-      : 'Interactive Brokers: prices only. Every trade is placed in TT.');
-  }
-
-  function renderAlerts() {
-    /* EXIT ALERTS: every recorded close the trader must now make in TT -
-     * an Algo exit, a level reached, CLOSE ALL, the overnight rule.
-     * Said ONCE (a chime), and kept on screen until acknowledged. */
-    var box = el('alerts');
-    if (!box) { return; }
-    var alerts = (state.snapshot || {}).alerts || [];
-    state.alertSeen = state.alertSeen || {};
-    var first = state.alertsPrimed !== true;
-    alerts.forEach(function (alert) {
-      if (!state.alertSeen[alert.id]) {
-        state.alertSeen[alert.id] = true;
-        if (!first) { sound('signal_exit'); }
-      }
-    });
-    state.alertsPrimed = true;
-    var html = alerts.map(function (alert) {
-      var pairRow = ((state.snapshot || {}).pairs || {})[alert.pair] || {};
-      return '<div class="exit-alert' + (alert.kind === 'EXIT' ? ''
-        : ' entry-alert') + '" data-alert="' + escapeHtml(alert.id) +
-        '"><b>' + (alert.kind === 'EXIT' ? 'EXIT' : 'ENTRY') + '</b> ' +
-        escapeHtml(pairRow.name || alert.pair || '') + ' · ' +
-        escapeHtml(alert.position_id || '') + ' — ' +
-        escapeHtml(alert.text || '') +
-        (alert.reason ? ' <small>(' + escapeHtml(alert.reason) + ')</small>'
-          : '') +
-        ' <button type="button" class="ack-alert">Acknowledge</button></div>';
-    }).join('');
-    if (box.dataset.html !== html) {
-      box.dataset.html = html;
-      box.innerHTML = html;
-      box.hidden = !alerts.length;
-    }
+    var env = feeds[names[0]].environment;
+    badge.textContent = 'TT ' + (down.length ? 'DISCONNECTED'
+      : 'CONNECTED') + (env ? ' \u00b7 ' + env : '');
+    badge.className = 'tt-badge ' + (down.length ? 'down' : 'up');
+    badge.title = down.length
+      ? 'TT is not connected \u2014 is the TT bridge running on this ' +
+        'PC? Nothing is placed, and the book stands on the last prices.'
+      : 'Trading Technologies: prices and orders, one account.';
   }
 
   function announceSignals() {
@@ -450,13 +385,7 @@
           typeof snapshot.at === 'number' && snapshot.at - alert.at > 30) {
         return;                       // on load, and not fresh: seen
       }
-      var words = (row.name || key) + ': ' + alert.text +
-        (alert.tt ? ' — ' + alert.tt : '');
-      if (alert.kind === 'ENTRY') {
-        signalToast(key, alert, words);
-      } else {
-        stickyToast(words, alert.at);
-      }
+      stickyToast((row.name || key) + ': ' + alert.text, alert.at);
       sound(alert.kind === 'ENTRY' ? 'signal_entry' : 'signal_exit');
       // The ladder's frame flashes - only if its window is open.
       var node = document.querySelector(
@@ -500,12 +429,6 @@
       return toast(data.error || data.reason || 'the broker refused that');
     }
     if (data.refused) { return toast(data.reason || 'refused'); }
-    // RECORDED: what to enter in TT stays on the screen until the
-    // trader dismisses it - it is an instruction, not an outcome.
-    if (data.tt) {
-      stickyToast(data.tt + (data.reason ? ' (' + data.reason + ')' : ''));
-      return;
-    }
     if (data.reason) { return toast(data.reason, 'ok'); }
   }
 
@@ -3895,11 +3818,8 @@
   }
 
   function algoTrades(row) {
-    /* W3's "Algo or Manual, never both". The Algo never trades here, but
-     * while it is on (SIGNALS) it owns the ladder's ENTRIES: the ladder
-     * is greyed and records nothing new, and an entry is taken with
-     * "Record it" on the Algo's signal. The engine refuses it too. */
-    return !!(row && row.algo_on);
+    /* This ladder's Algo is LIVE: it, and only it, places orders here. */
+    return !!(row && row.algo_on && row.algo_mode === 'LIVE');
   }
 
   function clickLevel(key, side, level) {
@@ -4164,7 +4084,9 @@
 
   function algoChoiceOf(row) {
     /* What the ladder's window reads NOW, as the dropdown names it. */
-    if (row && row.algo_on) { return 'ALGO'; }
+    if (row && row.algo_on) {
+      return row.algo_mode === 'LIVE' ? 'ALGO_LIVE' : 'ALGO';
+    }
     return row && row.algo_window ? 'FAIR_SPREAD' : 'NONE';
   }
 
@@ -4192,13 +4114,18 @@
      * be able to see why without opening anything. */
     var button = node.querySelector('.algo-btn');
     if (!button) { return; }
-    var dry = !!row.algo_on;
-    button.textContent = dry ? 'ALGO SIGNALS' : 'ALGO OFF';
-    button.className = 'algo-btn ' + (dry ? 'dry' : 'off');
-    button.title = dry
-      ? 'Signals: the Algo signals and watches your recorded position\u2019s '
-        + 'TP and SL; you trade in TT, nothing is ever sent. Click to change.'
-      : 'The Algo is off on this ladder. Click to turn it on (SIGNALS).';
+    var live = !!(row.algo_on && row.algo_mode === 'LIVE');
+    var dry = !!(row.algo_on && !live);
+    button.textContent = live ? 'ALGO LIVE'
+      : (dry ? 'ALGO SIGNALS' : 'ALGO OFF');
+    button.className = 'algo-btn ' + (live ? 'live' : (dry ? 'dry' : 'off'));
+    button.title = live
+      ? 'The Algo is TRADING this ladder — manual orders here are off; '
+        + 'CLOSE ALL still closes. Click to change.'
+      : dry ? 'Signals: the Algo signals and watches your position\u2019s '
+          + 'TP and SL; you trade on this ladder, nothing is sent. '
+          + 'Click to change.'
+        : 'The Algo is off on this ladder. Click to turn it on.';
   }
 
   function wireAlgoSwitch(node, key) {
@@ -4228,11 +4155,46 @@
   }
 
   function setAlgo(key, choice, extra) {
-    /* One ladder's Algo: NONE / FAIR_SPREAD / ALGO (SIGNALS). There is
-     * no mode that trades; the engine refuses anything else in words. */
-    if (choice === 'ALGO_LIVE') { choice = 'ALGO'; }
-    send('set_algo', Object.assign({pair: key, algo: choice,
-                                    mode: 'SIGNALS'}, extra || {}));
+    /* One ladder's Algo: NONE / FAIR_SPREAD / ALGO (dry run) /
+     * ALGO_LIVE. LIVE is confirmed here, every time — it sends real
+     * orders and takes the ladder from the trader. The engine refuses
+     * anything it cannot do in its own words, and when the Algo is
+     * leaving LIVE holding a position it asks what to do with it. */
+    var live = choice === 'ALGO_LIVE';
+    var payload = Object.assign({pair: key,
+                                 algo: live ? 'ALGO' : choice,
+                                 mode: live ? 'LIVE' : 'DRY_RUN'},
+                                extra || {});
+    if (live && !payload.confirmed) {
+      ask('Algo LIVE on ' + key + '?',
+          'The Algo will send REAL orders to both accounts on this ladder: '
+          + 'MARKET in when the spread stretches past its band, out at the '
+          + 'take-profit or the stop loss. Manual orders on this ladder are '
+          + 'OFF while it runs; CLOSE ALL and the positions list still close.',
+          'Go LIVE', function () {
+            setAlgo(key, choice, Object.assign({}, extra, {confirmed: true}));
+          });
+      return;
+    }
+    send('set_algo', payload, function (result) {
+      var data = (result && result.data) || {};
+      if (data.choose) {
+        var count = (data.positions || []).length || 1;
+        ask('The Algo holds a position on ' + key,
+            'It holds ' + count + ' position(s) on this ladder. Close '
+            + (count > 1 ? 'them' : 'it') + ' now at market, by ticket — '
+            + 'or leave ' + (count > 1 ? 'them' : 'it') + ' open and '
+            + 'manage by hand.',
+            'Close it now', function () {
+              setAlgo(key, choice, Object.assign({}, extra,
+                                                 {off_action: 'close'}));
+            },
+            {label: 'Hand it to manual', run: function () {
+              setAlgo(key, choice, Object.assign({}, extra,
+                                                 {off_action: 'manual'}));
+            }});
+      }
+    });
   }
 
   function settingsFor(key) {
@@ -4304,7 +4266,7 @@
           // The ENGINE says whether the Algo is on — it is never in the
           // file. The window tick is the file's.
           input.value = live.algo_on
-            ? 'ALGO'
+            ? (live.algo_mode === 'LIVE' ? 'ALGO_LIVE' : 'ALGO')
             : ((own === undefined || own === null ? live.algo_window : own)
                 ? 'FAIR_SPREAD' : 'NONE');
           return;
@@ -6046,13 +6008,14 @@
     var params = block.params || {};
     var filters = block.filters || {};
     var digits = digitsFor(row.increment);
-    var live = false;
+    var live = block.mode === 'LIVE';
     node.querySelector('.aw-pair').textContent = (row.name || key) + ' · Algo';
     var mode = node.querySelector('.aw-mode');
-    mode.textContent = 'SIGNALS';
-    mode.className = 'aw-mode dry';
-    mode.title = 'Signals: the Algo signals, you trade in TT — nothing is '
-      + 'ever sent';
+    mode.textContent = live ? 'LIVE' : 'SIGNALS';
+    mode.className = 'aw-mode ' + (live ? 'live' : 'dry');
+    mode.title = live
+      ? 'the Algo TRADES this ladder — manual orders on it are off'
+      : 'Signals: the Algo signals, you trade — nothing is sent';
     var market = row.market || {};
     var entryZ = params.entry_z;
 
@@ -7458,6 +7421,7 @@
         '<button data-tab="fills">Fills</button>' +
         '<button data-tab="slippage">Slippage</button>' +
         '<button data-tab="accounts">Accounts</button>' +
+        '<button data-tab="reconcile">Reconciler</button>' +
         '<button data-tab="analysis">Analysis</button>' +
         '<button data-tab="sizing">Sizing</button></div>' +
         // `monitor-note`, not `note`: the panes have notes of their own,
@@ -7578,9 +7542,6 @@
       });
       el('desktop').appendChild(node);
     }
-    if (['reconcile', 'mirror'].indexOf(state.monitorTab) >= 0) {
-      state.monitorTab = 'positions';
-    }
     Array.prototype.forEach.call(node.querySelectorAll('.tabs button'),
       function (button) {
         button.classList.toggle('on', button.dataset.tab === state.monitorTab);
@@ -7627,7 +7588,7 @@
     else if (state.monitorTab === 'sizing') {
       pane.innerHTML = sizingPane();
     }
-    else { pane.innerHTML = positionsTable(); }
+    else { pane.innerHTML = reconcileTable(); }
     node.querySelector('.monitor-note').textContent =
       state.monitorTab === 'sizing'
       ? 'A planning table, worked out here from the live prices, beta and ' +
@@ -7763,10 +7724,7 @@
       'SL %">% on margin</th><th>Margin</th>' +
       '<th title="open P&amp;L \u00f7 both legs\u2019 face value at entry">' +
       '% of notional</th><th>Mode</th>' +
-      '<th title="the fill against the touch it was recorded at - a dash ' +
-      'until you enter the TT fills">Slip</th><th>Ticket</th>' +
-      '<th title="RECORDED at the touch until you enter the TT fills">' +
-      'Fills</th><th>Legs</th>' +
+      '<th>Slip</th><th>Click→on</th><th>Naked</th><th>Legs</th>' +
       '<th></th></tr></thead><tbody>';
     var any = false;
     eachPosition(function (key, row, position) {
@@ -7809,17 +7767,25 @@
         '</td>';
       html += '<td>' + position.order_type + '</td>';
       html += '<td>' + fmt(position.entry_slippage, 4) + '</td>';
-      html += '<td><b>' + escapeHtml(position.position_id) + '</b></td>';
-      var tt = (position.leg_a || {}).tt && (position.leg_b || {}).tt;
-      html += '<td>' + (tt ? 'TT fills' : 'RECORDED · touch') +
-        ' <button class="btn tt-fill" title="Enter the prices TT filled ' +
-        'each leg at - slippage is then measured against the touch">' +
-        'TT fills…</button></td>';
+      html += '<td>' + (position.click_to_on_ms === null ||
+                        position.click_to_on_ms === undefined
+                        ? DASH : Math.round(position.click_to_on_ms) + 'ms') +
+        '</td>';
+      //: HOW LONG ONE LEG WAS ON BY ITSELF, on the broker's own clock.
+      //: Click→on beside it starts when this process NOTICED the fill,
+      //: so on a resting order it can read 1s on a leg that was alone
+      //: for twelve minutes. This is the column that cannot be
+      //: flattered by looking late; over a second it is marked, and
+      //: unmeasured stays a dash rather than becoming a comfortable 0.
+      html += '<td' + (position.naked_ms > 1000 ? ' class="down"' : '') +
+        '>' + (position.naked_ms === null || position.naked_ms === undefined
+          ? DASH
+          : (position.naked_ms >= 1000
+            ? (position.naked_ms / 1000).toFixed(1) + 's'
+            : Math.round(position.naked_ms) + 'ms')) + '</td>';
       html += '<td>' + legText(position.leg_a) + ' / ' +
         legText(position.leg_b) + '</td>';
-      html += '<td><button class="btn close-position" title="Record the ' +
-        'close of this position, both legs at the opposite side now, and ' +
-        'say what to close in TT">Close</button></td>';
+      html += '<td><button class="btn close-position">Flatten</button></td>';
       html += '</tr>';
       html += '<tr class="detail"><td colspan="17">' +
         legDetail(position.leg_a, 'A', row.symbol_a) + ' &nbsp; ' +
@@ -7865,77 +7831,11 @@
 
   function legDetail(leg, label, name) {
     if (!leg) { return 'leg ' + label + ': ' + DASH; }
-    return 'leg ' + label + ' ' + (name || leg.symbol) + ' (conId ' +
-      leg.symbol + ') on ' + leg.account +
-      ' · ' + (leg.position_tickets.join(', ') || DASH) +
-      ' · ' + qty(leg.volume) + ' contracts × ' +
-      (leg.contract_size || DASH) + ' per point' +
-      ' · recorded at ' + fmt(leg.sent_price, 4) +
-      (leg.tt ? ' · TT fill ' + fmt(leg.price, 4) : ' · TT fill ' + DASH);
-  }
-
-  function openTtFills(positionId, which) {
-    /* The trader's TT fills for one recorded trade: each leg's actual
-     * price, entry (and exit, once closed). Its own dialog, so the poll
-     * never redraws a box while it is being typed in. */
-    which = which || 'entry';
-    var position = null;
-    var pairRow = {};
-    eachPosition(function (key, row, p) {
-      if (p.position_id === positionId) { position = p; pairRow = row; }
-    });
-    var box = el('tt-modal');
-    if (!box) { return; }
-    box.dataset.position = positionId;
-    box.dataset.which = which;
-    el('tt-title').textContent = 'TT fills · ' + positionId +
-      (which === 'exit' ? ' · exit' : ' · entry');
-    ['a', 'b'].forEach(function (leg) {
-      var fill = position ? (position['leg_' + leg] || {}) : {};
-      var input = el('tt-' + leg);
-      var price = which === 'exit' ? fill.exit_price : fill.price;
-      // TT's own price: a leg quoted x k here (the crack's HO in $/bbl)
-      // is entered as TT shows it ($/gal); the engine books it x k.
-      var scale = Number(pairRow['quote_scale_' + leg]) || 1;
-      input.value = price === null || price === undefined ? ''
-        : Number((price / scale).toPrecision(10));
-      el('tt-' + leg + '-label').textContent = 'Leg ' + leg.toUpperCase() +
-        ' ' + (fill.side ? (which === 'exit'
-          ? (fill.side === 'BUY' ? 'SELL' : 'BUY') : fill.side) : '') +
-        ' ' + ((leg === 'a' ? pairRow.symbol_a : pairRow.symbol_b) ||
-               fill.symbol || '') +
-        (scale !== 1 ? ' — TT price (this desk reads it × ' + scale + ')'
-          : '');
-    });
-    el('tt-error').textContent = '';
-    box.classList.remove('hidden');
-  }
-
-  function saveTtFills() {
-    var box = el('tt-modal');
-    var positionId = box.dataset.position;
-    var which = box.dataset.which || 'entry';
-    var jobs = ['a', 'b'].map(function (leg) {
-      var value = el('tt-' + leg).value.trim();
-      if (!value) { return null; }
-      return {position_id: positionId, leg: leg, which: which,
-              price: Number(value)};
-    }).filter(Boolean);
-    if (!jobs.length) { box.classList.add('hidden'); return; }
-    var chain = Promise.resolve();
-    jobs.forEach(function (job) {
-      chain = chain.then(function () {
-        return send('amend_fill', job, function (result) {
-          var data = (result && result.data) || {};
-          if (data.ok === false) {
-            el('tt-error').textContent = data.reason || 'refused';
-          }
-        });
-      });
-    });
-    chain.then(function () {
-      if (!el('tt-error').textContent) { box.classList.add('hidden'); }
-    });
+    return 'leg ' + label + ' ' + (name || leg.symbol) + ' on ' +
+      leg.account +
+      ' \u00b7 tickets ' + (leg.position_tickets.join(', ') || DASH) +
+      ' \u00b7 ' + qty(leg.volume) + ' contracts \u00d7 ' +
+      (leg.contract_size || DASH) + ' per point';
   }
 
   function agoText(at) {
@@ -10522,6 +10422,7 @@ function anHeld(seconds) {
     return html;
   }
 
+
   function syncAdoptButton(within) {
     /* The one thing that changes when a ticket is picked, done in
      * place. Redrawing the pane for it would close the dropdown that
@@ -10537,6 +10438,107 @@ function anHeld(seconds) {
   function adoptRowLabel(row) {
     return row.account + ':' + row.ticket + '  ' + row.symbol + ' ' +
       row.side + ' ' + qty(row.volume);
+  }
+
+  function adoptForm(unclaimed) {
+    /*
+        Put a position BACK into a pair, so the ladder, the marks and
+        Flatten work on it again.
+
+        Two tickets, never one: a spread is a hedge, and half of one
+        adopted as a pair would be a naked leg the screen calls hedged.
+        The engine refuses anything that is not a hedge - leg B's side
+        decides the spread's side and leg A must be its opposite - so
+        this form's job is only to make the RIGHT choice easy, not to
+        judge it.
+    */
+    var pairs = state.snapshot.pairs || {};
+    var keys = Object.keys(pairs);
+    if (!keys.length) { return ''; }
+    var chosen = state.adopt.pair || '';
+    var pair = pairs[chosen];
+    var html = '<div class="note">Adopt two of these back into a pair - ' +
+      'the ladder, the marks and Flatten then work on it like any other ' +
+      'position. Both legs are needed: half a hedge is a naked leg.</div>';
+    html += '<div class="adopt-form"><label>Pair ' +
+      '<select class="adopt-pair"><option value="">-- pair --</option>';
+    keys.forEach(function (key) {
+      html += '<option value="' + key + '"' +
+        (key === chosen ? ' selected' : '') + '>' +
+        (pairs[key].name || key) + '</option>';
+    });
+    html += '</select></label>';
+    html += '<label>Leg A' + (pair && pair.leg_a_account
+                              ? ' (' + pair.leg_a_account + ')' : '') +
+      ' <select class="adopt-a"' + (pair ? '' : ' disabled') + '>' +
+      adoptOptions(unclaimed, pair && pair.leg_a_account, state.adopt.a) +
+      '</select></label>';
+    html += '<label>Leg B' + (pair && pair.leg_b_account
+                              ? ' (' + pair.leg_b_account + ')' : '') +
+      ' <select class="adopt-b"' + (pair ? '' : ' disabled') + '>' +
+      adoptOptions(unclaimed, pair && pair.leg_b_account, state.adopt.b) +
+      '</select></label>';
+    var ready = chosen && state.adopt.a && state.adopt.b;
+    html += '<button class="btn adopt-go"' + (ready ? '' : ' disabled') +
+      '>Adopt into pair</button></div>';
+    return html;
+  }
+
+  function reconcileTable() {
+    var reconciler = state.snapshot.reconciler || {};
+    var html = '';
+    var unclaimed = reconciler.unclaimed || [];
+    if (unclaimed.length) {
+      // The positions nothing will close automatically, with the two
+      // things a person can do about them.
+      html += '<div class="note mismatch">' + unclaimed.length +
+        ' position(s) at the broker carry our tag but are not in our ' +
+        'book. Nothing is closed automatically: adopt one into a pair, ' +
+        'or close it by hand.</div>';
+      // VOLUME AT FULL PRECISION, not two decimals. A broker whose
+      // volume step is 0.001 - and a PARTIAL fill, which is how these
+      // get here - printed 0.00 in this column, so the one number the
+      // operator needs to close the position by hand read as nothing
+      // at all.
+      html += '<table class="unclaimed"><thead><tr><th>Account</th>' +
+        '<th>Ticket</th><th>Symbol</th><th>Side</th><th>Volume</th>' +
+        '<th>Open</th><th></th></tr></thead><tbody>';
+      unclaimed.forEach(function (row) {
+        html += '<tr><td>' + row.account + '</td><td>' + row.ticket +
+          '</td><td>' + row.symbol + '</td><td>' + row.side + '</td><td>' +
+          qty(row.volume) + '</td><td>' + fmt(row.price_open, 4) +
+          '</td><td><button class="btn close-unclaimed" data-account="' +
+          row.account + '" data-ticket="' + row.ticket +
+          '">Close it</button></td></tr>';
+      });
+      html += '</tbody></table>';
+      html += adoptForm(unclaimed);
+    }
+    html += '<table><thead><tr><th>When</th><th>Symbol</th><th>Ticket</th>' +
+      '<th>Volume</th><th>Contract</th><th>P&amp;L</th><th>Note</th>' +
+      '</tr></thead><tbody>';
+    var closes = reconciler.untracked_closes || [];
+    closes.forEach(function (entry) {
+      html += '<tr><td>' + new Date(entry.at * 1000).toLocaleTimeString() +
+        '</td><td>' + entry.symbol + '</td><td>' + entry.ticket + '</td><td>' +
+        entry.volume + '</td><td>' + entry.contract_size +
+        (entry.contract_size_assumed ? ' (assumed)' : '') + '</td><td>' +
+        money(entry.pnl) + '</td><td>' + (entry.note || '') + '</td></tr>';
+    });
+    if (!closes.length) {
+      html += '<tr><td colspan="7">nothing untracked has been closed</td></tr>';
+    }
+    html += '</tbody></table>';
+    if ((reconciler.escalated || []).length) {
+      html += '<div class="note mismatch">CLOSE IT BY HAND: ' +
+        reconciler.escalated.join(', ') + '</div>';
+    }
+    if ((reconciler.unknown_accounts || []).length) {
+      html += '<div class="note">' + reconciler.unknown_accounts.join(', ') +
+        ' could not be read this pass — UNKNOWN, not flat. No orphans ' +
+        'or ghosts were inferred from them.</div>';
+    }
+    return html;
   }
 
   function adoptOptions(rows, account, chosen) {
@@ -10613,9 +10615,7 @@ function anHeld(seconds) {
       if (window.NexusFinder) { window.NexusFinder.open(); }
       return;
     }
-    if (button.classList.contains('tt-fill')) {
-      openTtFills(row.dataset.position, button.dataset.which || 'entry');
-    } else if (button.classList.contains('close-position')) {
+    if (button.classList.contains('close-position')) {
       send('close_position', {position_id: row.dataset.position});
     } else if (button.classList.contains('cancel-order')) {
       send('cancel_order', {order_id: row.dataset.order});
@@ -10853,8 +10853,7 @@ function anHeld(seconds) {
     reportDeadOrders();
     renderSameLogin();
     announceSignals();
-    renderAlerts();
-    renderIbBadge();
+    renderTtBadge();
 
     var wanted = {};
     state.open.forEach(function (id) { wanted[id] = true; });
@@ -11428,21 +11427,6 @@ function anHeld(seconds) {
     el('open-settings').addEventListener('click', function () {
       openPanel(panelId('settings'));
     });
-    if (el('tt-save')) {
-      el('tt-save').addEventListener('click', saveTtFills);
-      el('tt-cancel').addEventListener('click', function () {
-        el('tt-modal').classList.add('hidden');
-      });
-    }
-    if (el('alerts')) {
-      el('alerts').addEventListener('click', function (e) {
-        var button = e.target.closest('.ack-alert');
-        if (!button) { return; }
-        var row = button.closest('.exit-alert');
-        button.disabled = true;
-        send('ack_alert', {alert_id: row && row.dataset.alert});
-      });
-    }
     el('kill').addEventListener('click', function () {
       ask('Cancel everything, on every ladder?',
           'This pulls every working order across every pair. Tick nothing ' +

@@ -1,10 +1,11 @@
-"""§4A against fake_ib: selecting instruments and building a pair. A
+"""§4A against a fake TT behind the bridge: selecting instruments and
+building a pair. A
 wrong contract does not fail loudly - so every trap gets a test and a
 control."""
 
 import pytest
 
-from fake_ib import FakeGateway, gateway_feed
+from fake_tt import FakeTT, tt_feed
 from tttrader import catalogue, pairbuild, pairstats
 from tttrader.legs import LocalLeg
 
@@ -26,7 +27,7 @@ def bars(base, slope, n=200, start=1_800_000_000, step=900, wiggle=0.0):
 
 @pytest.fixture
 def gateway():
-    gw = FakeGateway()
+    gw = FakeTT()
     gw.add_future(GC, 'GC', 'GCG7', 'COMEX', 100, 0.10, '20270224',
                   hours=HOURS)
     gw.add_future(MGC, 'MGC', 'MGCG7', 'COMEX', 10, 0.10, '20270224',
@@ -58,7 +59,7 @@ def gateway():
 
 @pytest.fixture
 def leg(gateway):
-    feed = gateway_feed(gateway)
+    feed = tt_feed(gateway)
     yield LocalLeg(feed)
     feed.shutdown()
 
@@ -96,13 +97,13 @@ def test_CONTROL_two_full_size_legs_show_no_multiplier_warning(leg):
 
 # -- a missing subscription -------------------------------------------------
 
-def test_a_leg_on_a_refused_exchange_cannot_be_saved_in_ibkrs_words(gateway):
-    gateway.refuse('NYMEX', 354)
-    feed = gateway_feed(gateway)
+def test_a_leg_on_a_refused_exchange_cannot_be_saved_in_tts_words(gateway):
+    gateway.refuse('NYMEX')
+    feed = tt_feed(gateway)
     try:
         result = check(LocalLeg(feed), CLG, CLH)
         assert not result['ok']
-        assert any('subscription missing for NYMEX' in r
+        assert any('no market data permission for NYMEX' in r
                    for r in result['refusals'])
         config, why = pairbuild.pair_config(result)
         assert config is None and 'NYMEX' in why

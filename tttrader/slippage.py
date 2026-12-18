@@ -38,7 +38,7 @@ def session_window(now, offset_sec, close_hour=16, close_minute=55):
     """The session `now` is in, as (from, to) epoch seconds on OUR clock.
 
     The cut is taken on the BROKER's clock and converted back, so the
-    window lines up with the deal stamps in IBKR's own fill history. With no
+    window lines up with the deal stamps in TT's own fill history. With no
     measured offset the report still runs — on this machine's clock, and
     saying so, because a report that refuses to open teaches nobody
     anything.
@@ -56,7 +56,7 @@ def session_window(now, offset_sec, close_hour=16, close_minute=55):
     if measured:
         note = (f'the session is cut on the broker clock, '
                 f'{(offset_sec or 0) / 3600.0:+.1f}h from this machine — '
-                f'the same clock IBKR stamps its fills with')
+                f'the same clock TT stamps its fills with')
     else:
         note = ('the broker clock has not been measured, so this window is '
                 'cut on THIS machine\'s clock — it may not line up with the '
@@ -119,7 +119,7 @@ def _leg_slips(position):
                 ('entry', (side, fill.get('sent_price'), fill.get('price'))),
                 ('exit', (closing, fill.get('exit_sent_price'),
                           fill.get('exit_price')))):
-            points = _slip(s, sent, got) if _measured(fill, end) else None
+            points = _slip(s, sent, got)
             out[f'{end}_leg_{leg}'] = points
             out[f'{end}_leg_{leg}_money'] = (
                 None if points is None or size is None else points * size)
@@ -130,17 +130,6 @@ def _leg_slips(position):
                 None if points is None or not sent
                 else points / float(sent) * 1e4)
     return out
-
-
-def _measured(fill, end):
-    """A RECORDED leg is measured only once the trader entered its TT
-    fill: until then its price IS the touch it was recorded at, and the
-    slip against itself would read a flattering 0.00. A row with no
-    `tt` flag at all (an older broker fill) is measured as it was."""
-    flag = 'tt' if end == 'entry' else 'exit_tt'
-    if flag not in fill:
-        return True
-    return bool(fill.get(flag))
 
 
 def _slip(side, sent, filled):
@@ -416,8 +405,7 @@ def fills(positions):
                      fill.get('exit_sent_price'), fill.get('exit_price'))):
                 if got is None and sent is None:
                     continue                 # this end has not happened
-                points = _slip(s, sent, got) if _measured(fill, end) \
-                    else None
+                points = _slip(s, sent, got)
                 rows.append({
                     'at': at, 'position_id': position.get('position_id'),
                     'pair_key': position.get('pair_key'), 'end': end,
@@ -489,7 +477,7 @@ def report(positions, window=None, names=None, worst_n=WORST_N):
 # -- how each fill was made, read from the recorded fills ---------------------
 
 def _cost(fee):
-    """IBKR states a fee as a signed amount, negative when charged. Here a
+    """TT states a fee as a signed amount, negative when charged. Here a
     COST is positive, as everywhere on this page; a maker rebate comes
     out negative."""
     return None if fee is None else -float(fee)
@@ -499,7 +487,7 @@ def fill_quality(fills, positions, fee_bps=None):
     """Two things the price slip alone cannot say, from the journal of
     the recorded fills over the same window.
 
-    - **maker or taker**, per ladder, leg and end: IBKR marks every fill
+    - **maker or taker**, per ladder, leg and end: TT marks every fill
       (`execType`), and a "maker" fill that went in as taker is paid at
       the taker rate. `extra` is what those taker fills cost over the
       maker rate - None where this account's rates are not known.

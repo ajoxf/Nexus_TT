@@ -180,11 +180,11 @@ def test_both_accounts_up_are_not_reported_dark(config, legs):
     assert coordinator.snapshot()['dark_accounts'] == []
 
 
-def test_recovery_reads_the_database_even_while_an_account_is_dark(
-        config, legs, tmp_path):
-    """The book is RECORDED: there is no broker book on the dark
-    account to read, so recovery from the database is complete - and
-    the dark account is still named, not hidden behind it."""
+def test_recovery_is_incomplete_while_an_account_is_dark(config, legs,
+                                                         tmp_path):
+    """UNKNOWN is not flat. With one account unreadable the book cannot
+    be called complete, and the reconciler must not auto-close anything
+    on the account it CAN read."""
     from tttrader.database import Store
     _with_accounts(config, 'acct_a', 'acct_b')
     coordinator = Coordinator(config, {'acct_a': legs['acct_a']},
@@ -192,10 +192,10 @@ def test_recovery_reads_the_database_even_while_an_account_is_dark(
                               store=Store(str(tmp_path / 'db.sqlite')),
                               sleep=lambda s: None)
     report = coordinator.recover()
-    assert report['complete'] is True
-    assert report['error'] is None
+    assert report['complete'] is False
+    assert 'acct_b' in report['error']
+    assert coordinator.reconciler.book_complete is False
     assert coordinator.dark_accounts() == ['acct_b']
-
 
 def test_recovery_completes_when_every_account_answers(config, legs,
                                                        tmp_path):

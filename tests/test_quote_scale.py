@@ -122,15 +122,13 @@ def test_a_scaled_pair_reads_k_times_the_spread_for_the_same_money(legs,
     assert two.realized_pnl == pytest.approx(one.realized_pnl)
 
 
-def test_a_TT_fill_is_entered_in_TTs_price_and_booked_x_scale(legs):
+def test_a_TT_fill_comes_back_in_TTs_price_and_is_booked_x_scale(legs):
     scaled, pair = _engine(legs, 10.0)
     md = scaled.market[pair.key]
     scaled.click(pair.key, SpreadSide.BUY, md['long_spread'])
     position = scaled.book.positions(pair.key)[0]
-    tt_price = position.leg_b.price / 10 + 0.5          # TT's own price
-    scaled.amend_fill(position.position_id, 'b', 'entry', tt_price)
-    assert position.leg_b.price == pytest.approx(tt_price * 10)
-    # CONTROL: an unscaled leg is booked as typed.
-    a_price = position.leg_a.price + 0.25
-    scaled.amend_fill(position.position_id, 'a', 'entry', a_price)
-    assert position.leg_a.price == pytest.approx(a_price)
+    [held_b] = legs['acct_b'].broker.open_positions('GC1226')
+    assert position.leg_b.price == pytest.approx(held_b['price_open'] * 10)
+    # CONTROL: an unscaled leg is booked as TT filled it.
+    [held_a] = legs['acct_a'].broker.open_positions('XAUUSD_')
+    assert position.leg_a.price == pytest.approx(held_a['price_open'])

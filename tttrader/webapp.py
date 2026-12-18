@@ -1214,9 +1214,11 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
         return None if row is None else cfg.AccountConfig.from_dict(name, row)
 
     def open_feed(account):
-        """A short-lived connection of the WEB process's own: the
-        simulator, or IB Gateway / TWS under the engine's client ID + 1,
-        so the two never collide. The caller closes it."""
+        """A short-lived connection of the WEB process's own, for
+        contract and price questions only: the simulator, or a second
+        client of the TT bridge. Nothing here can send an order - the
+        bridge client is not wrapped in the broker. The caller closes
+        it."""
         factory = app.config.get('FEED_FACTORY')
         if factory is not None:
             leg = LocalLeg(factory(account))
@@ -1224,11 +1226,12 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
                 leg.connect()
             return leg
         if account.is_sim:
-            from .simfeed import SimFeed
-            feed = SimFeed(account)
+            from .tt_sim import SimTT
+            feed = SimTT(account)
         else:
-            from .ib_feed import IBFeed
-            feed = IBFeed(account, client_id_offset=1)
+            from .tt_bridge import BridgeClient
+            feed = BridgeClient(account, host=account.host,
+                                port=account.port)
         leg = LocalLeg(feed)
         leg.connect()
         return leg

@@ -2,7 +2,7 @@
 
 A ladder trades a SPREAD. A spread order has a side (BUY or SELL the
 spread) and becomes two leg orders, one per account. Nothing here knows
-about IBKR — that lives in ib_feed.py alone.
+about TT — that lives in tt_broker.py alone.
 """
 
 import itertools
@@ -190,11 +190,6 @@ class LegFill:
         self.sent_price = None
         self.exit_sent_price = None
         self.exit_price = None
-        #: RECORDED fills: True once the trader has entered the TT fill
-        #: for this leg's entry / exit. Until then the price is the
-        #: touch it was recorded at and slippage is unmeasured.
-        self.tt = False
-        self.exit_tt = False
 
     def to_dict(self):
         return {
@@ -206,7 +201,6 @@ class LegFill:
             'sent_price': self.sent_price,
             'exit_sent_price': self.exit_sent_price,
             'exit_price': self.exit_price,
-            'tt': self.tt, 'exit_tt': self.exit_tt,
         }
 
     @classmethod
@@ -220,8 +214,6 @@ class LegFill:
         fill.sent_price = raw.get('sent_price')
         fill.exit_sent_price = raw.get('exit_sent_price')
         fill.exit_price = raw.get('exit_price')
-        fill.tt = bool(raw.get('tt'))
-        fill.exit_tt = bool(raw.get('exit_tt'))
         return fill
 
 
@@ -329,10 +321,6 @@ class SpreadPosition:
         #: fired and at what number. None until priced, and None for
         #: every position closed before this was kept.
         self.exit_levels = None
-        #: RECORDED closes: the realized P&L booked BEFORE the last piece
-        #: closed, so correcting the last piece's TT fill re-prices that
-        #: piece alone and keeps the earlier ones as booked.
-        self.realized_before_last = None
 
     @property
     def is_open(self):
@@ -449,7 +437,6 @@ class SpreadPosition:
             'peak_pnl': self.peak_pnl, 'peak_min': self.peak_min,
             'trough_pnl': self.trough_pnl, 'trough_min': self.trough_min,
             'exit_levels': self.exit_levels,
-            'realized_before_last': self.realized_before_last,
             'leg_a': self.leg_a.to_dict() if self.leg_a else None,
             'leg_b': self.leg_b.to_dict() if self.leg_b else None,
         }
@@ -486,7 +473,7 @@ class SpreadPosition:
         position.entry_atr = raw.get('entry_atr')
         position.entry_sigma = raw.get('entry_sigma')
         for name in ('peak_pnl', 'peak_min', 'trough_pnl', 'trough_min',
-                     'exit_levels', 'realized_before_last'):
+                     'exit_levels'):
             setattr(position, name, raw.get(name))
         #: Recovered from disk rather than seen happen. The monitor says
         #: so until the reconciler has confirmed both legs at the broker.

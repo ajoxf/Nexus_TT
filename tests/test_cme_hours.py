@@ -1,5 +1,5 @@
 """CME hours on the exchange's clock: a pair is quoted only while BOTH
-legs trade (each leg's own IBKR tradingHours), entries wait outside the
+legs trade (each leg's own trading hours), entries wait outside the
 pair's hours and say why, and a close is never withheld by it."""
 
 from datetime import datetime
@@ -27,7 +27,7 @@ def test_globex_week_and_its_daily_break(when, state):
 
 def _engine(config, pair, legs, at):
     from tttrader.models import OrderType
-    pair.order_type = OrderType.MARKET          # a click records now
+    pair.order_type = OrderType.MARKET          # a click crosses now
     coordinator = Coordinator(config, legs, sleep=lambda s: None)
     coordinator.start()
     for meta in (pair.meta_a, pair.meta_b):
@@ -47,12 +47,12 @@ def test_outside_the_pairs_hours_an_entry_waits_and_says_why(config, pair,
     assert co.book.positions(pair.key) == []
 
 
-def test_CONTROL_inside_both_legs_hours_it_is_recorded(config, pair, legs):
+def test_CONTROL_inside_both_legs_hours_it_is_entered(config, pair, legs):
     co = _engine(config, pair, legs, datetime(2026, 12, 1, 10, 0))
     md = co.market[pair.key]
     assert md['session_closed'] is None
     answer = co.click(pair.key, 'BUY', md['long_spread'], 1)
-    assert answer.get('ok') and answer.get('tt')
+    assert answer.get('ok'), answer
     assert len(co.book.positions(pair.key)) == 1
 
 

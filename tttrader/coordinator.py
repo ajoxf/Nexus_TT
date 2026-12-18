@@ -1,7 +1,7 @@
-"""The coordinator: two legs' prices in, one spread per pair out.
+"""The coordinator: two legs in, one spread per pair out.
 
-NEXUS IB sends no order. Each poll it reads a tick for each leg from the
-price feed (IBKR), fuses them into a spread per pair,
+It is the only place that sees both legs at once. Each poll it reads a
+tick for each leg from TT (`tt_broker`), fuses them into a spread per pair,
 runs the guards, and publishes one status snapshot that the ladders,
 the Market Grid and the positions monitor all render from — so a number
 cannot disagree with itself between panels, and the grid costs no extra
@@ -38,10 +38,12 @@ from .book import Book
 from .chart import SpreadTape, chart_path
 from .database import Store
 from . import margin as margin_module
-from .recorder import Recorder, mark_position, slippage
-from .models import (ALGO_SOURCE, MANUAL, OrderType, SpreadPosition,
-                     SpreadSide)
-from .quoter import Quoter
+from .algoexec import LiveSink
+from .executor import PairExecutor, mark_position, slippage
+from .models import (ALGO_SOURCE, MAGIC_NUMBER, MANUAL, LegFill, OrderType,
+                     SpreadPosition, SpreadSide)
+from .quoter import Quoter, quoting_leg
+from .reconcile import Reconciler
 from .shadow import ShadowAlgo
 from .session import (PairSession, SessionClock, day_orders,
                       overnight_action)
@@ -188,51 +190,24 @@ class Coordinator:
                     env=self._calendar_env, clock=clock)
             except Exception as e:                # the desk runs without it
                 logging.warning('economic calendar off: %s', e)
-        #: TT's prices beside IBKR's (TT_PRICES = COMPARE), read through
-        #: the TT bridge on this PC. A reading only: nothing decides on
-        #: it yet, and it has no order path.
-        self.tt = None
-        if str(self.config.get('TT_PRICES', 'OFF')).upper() == 'COMPARE':
-            try:
-                from .ttprices import TTPrices
-                self.tt = TTPrices(port=int(self.config.get(
-                    'TT_BRIDGE_PORT', 8020)), clock=clock)
-            except Exception as e:                # the desk runs without it
-                logging.warning('TT prices off: %s', e)
         self.chart_path = chart_path(status_path)
         self.clock = clock
         self.sleep = sleep
         self.book = Book()
-        #: THE RECORDER, where W3's executor stood: a click or an Algo
-        #: entry books both legs at the touch under a REC-n ticket and
-        #: tells the trader what to place in TT. Nothing is ever sent.
-        self.executor = self.recorder = Recorder(
-            config, legs, clock=clock, sleep=sleep,
-            next_number=(store.next_rec_number if store is not None
-                         else None))
-        self.recorder.on_record = self._on_record
+        self.executor = PairExecutor(config, legs, clock=clock, sleep=sleep)
         self.quoter = Quoter(config, legs, self.executor, self.book)
+        # Whoever closes a position — the trader, the overnight rule,
+        # a flatten, the kill — disarms its held close first.
         self.executor.before_close = self.quoter.disarm
+        # ...and whatever the quoter books itself reaches the database.
         self.quoter.on_change = self.remember
+        # A working order that reached its level and did not go on is
+        # journalled as a refusal, in TT's words - so the desk and
+        # Telegram both say it.
         self.quoter.on_refusal = self._working_order_refused
-        # A level that RECORDS an entry is an alert the trader must act
-        # on (place it in TT). A level's close is alerted through the
-        # recorder like every other close.
-        self.quoter.on_alert = self._level_alert
-        #: What was recorded during the click being handled now, so its
-        #: answer can carry the words for TT.
-        self._click_records = None
-        #: Recent records, newest last, for the desk's toasts.
-        self.records = []
-        #: EXIT ALERTS kept until the trader acknowledges them: every
-        #: recorded close (the Algo's exits, a level, CLOSE ALL, the
-        #: overnight rule). No guard ever withholds one.
-        self.alerts = []
-        self._alert_seq = 0
-        #: pair key -> the last market that made a spread, so a close
-        #: recorded while IBKR is disconnected stands on the last prices
-        #: and says "prices not live".
-        self._last_md = {}
+        self.reconciler = Reconciler(config, legs, self.book, self.executor,
+                                     clock=clock, store=store)
+        self._last_reconcile = None
         self.session_clock = SessionClock(config, offset=self.broker_offset)
         #: The measured broker clock, per account: (measured at, offset).
         #: Re-measured slowly — a broker's clock does not drift on the
@@ -364,21 +339,28 @@ class Coordinator:
         #: the snapshot so a broken pair is VISIBLE rather than absent
         #: (spec §17: never hide a broken row).
         self.errors = {}
-        #: Each ladder's Algo switch, OFF for every ladder at start, and
-        #: SIGNALS when on: entries are alerts the trader may record
-        #: (`record_signal`), exits record the close (`signal_exit`).
+        #: Each ladder's Algo switch, OFF for every ladder at start.
+        #: SIGNALS signals and records; LIVE also trades, through
+        #: `algo_enter` / `algo_exit` below (see `algodesk`, `algoexec`).
         self.algos = AlgoDesk(legs, store=store, clock=clock,
                               offset_for=self._offset_of,
-                              exits=self.signal_exit,
-                              tt_for=self._tt_for,
+                              live=LiveSink(self),
                               result_of=self._realized_of)
 
     # -- startup ------------------------------------------------------------
 
     def start(self):
-        """Resolve the contracts, recover the recorded book, then poll.
+        """Sweep, resolve symbols, recover the book, then poll.
 
-        Nothing is swept: nothing of ours rests anywhere.
+        The sweep is before ANYTHING else: a pending of ours still
+        resting is from a previous life, and one that filled while we
+        were down is an unhedged outright position nobody was watching.
+
+        Recovery comes before the first reconcile for a sharper reason:
+        the book starts EMPTY, and an empty book makes every real
+        position look like an orphan. Sixty seconds later the reconciler
+        would close them — the machinery working correctly on a book
+        that lied to it.
 
         Once per engine: `run()` calls it, and so may whoever built the
         engine first. A second pass would recover nothing (the book is
@@ -386,19 +368,19 @@ class Coordinator:
         if getattr(self, '_started', None) is not None:
             return self._started
         self._started_clock = self.clock()
+        swept = self.sweep_pendings('startup')
         self.resolve_symbols()
         self.recover()
         self.algos_on_at_start()
-        self._started = {'when': 'startup', 'cancelled': [], 'failed': [],
-                         'unknown': []}
-        return self._started
+        self._started = swept
+        return swept
 
     def algos_on_at_start(self):
-        """ALGO_ON_AT_START (default on): every enabled pair's Algo starts
-        in SIGNALS, so the Algo window and its chart read and calculate
-        from the first poll. It records nothing by itself - an entry is
-        the trader's "Record it". Set it false to start every Algo OFF."""
-        if not self.config.get('ALGO_ON_AT_START', True):
+        """ALGO_ON_AT_START (default OFF, as W3 and Mirror-MT5): when set,
+        every enabled pair's Algo starts in SIGNALS, so the Algo window
+        and its chart read from the first poll. Never LIVE: LIVE is OFF
+        after every restart and confirmed each time it is switched on."""
+        if not self.config.get('ALGO_ON_AT_START', False):
             return []
         started = []
         for key, pair in self.config.pairs.items():
@@ -415,20 +397,31 @@ class Coordinator:
         return started
 
     def recover(self):
-        """Bring back the RECORDED positions that were open when we
-        stopped, each under its own REC ticket. There is no broker book
-        to compare them with: the database is the record."""
+        """Bring back the positions that were open when we stopped.
+
+        Each one comes back ACTIVE, with its own id, fills and tickets —
+        a position recovered under a NEW id is an orphan to the
+        reconciler and a ghost to the book.
+
+        Then: anything at the broker carrying OUR magic that recovery
+        did not account for is UNCLAIMED. It is not closed and it is not
+        struck out; it is put on the screen for a person to adopt or
+        close, because a position we cannot explain is exactly the one
+        an automatic close should not touch.
+        """
         report = {'recovered': 0, 'unclaimed': [], 'complete': False,
                   'error': None}
         if self.store is None:
-            report['error'] = ('no database — recorded positions cannot be '
-                               'recovered after a restart')
+            # No database: we cannot know what was open. Say so, and let
+            # the reconciler hold its fire rather than guess.
+            report['error'] = ('no database — open positions cannot be '
+                               'recovered, so nothing at the broker will be '
+                               'auto-closed')
             self.recovery = report
+            self.reconciler.book_complete = False
             return report
         try:
             for row in self.store.open_positions():
-                if self.book.position(row['position_id']) is not None:
-                    continue
                 position = SpreadPosition.from_dict(row)
                 self.book.add_position(position)
                 report['recovered'] += 1
@@ -436,13 +429,52 @@ class Coordinator:
             logging.critical('could not recover positions: %s', e)
             report['error'] = str(e)
             self.recovery = report
+            self.reconciler.book_complete = False
             return report
-        report['complete'] = True
+
+        known = self.reconciler.known_tickets()
+        for name, leg in self.legs.items():
+            positions = leg.positions()
+            if positions is None:
+                # UNKNOWN, not flat: we cannot complete recovery against
+                # an account we could not read.
+                report['error'] = (f"account '{name}' could not be read at "
+                                   f"startup — recovery is incomplete")
+                continue
+            for position in positions:
+                if (name, str(position['ticket'])) in known:
+                    continue
+                report['unclaimed'].append(dict(position, account=name))
+
+        for name in self.dark_accounts():
+            # An account with no runner is UNKNOWN, not flat. Saying
+            # recovery is complete here would licence the reconciler to
+            # auto-close positions on the accounts it CAN read, on the
+            # strength of a book missing everything on the one it
+            # cannot.
+            report['error'] = (f"account '{name}' has no leg runner — "
+                               f"recovery is incomplete")
+        report['complete'] = report['error'] is None
+        # The reconciler auto-closes orphans only when the book is known
+        # to be complete. It never auto-closes anything on this list.
+        self.reconciler.book_complete = report['complete']
+        self.reconciler.unclaimed = {
+            (row['account'], str(row['ticket'])): row
+            for row in report['unclaimed']}
         if report['recovered']:
-            logging.warning('recovered %d recorded position(s) from the '
-                            'database', report['recovered'])
-        self.store.event('recovery', **{k: v for k, v in report.items()
-                                        if k != 'unclaimed'})
+            logging.warning('recovered %d open position(s) from the database',
+                            report['recovered'])
+        if report['unclaimed']:
+            logging.critical(
+                '%d position(s) at the broker carry our magic but are not in '
+                'our book. They will NOT be closed automatically — adopt or '
+                'close them by hand: %s', len(report['unclaimed']),
+                ', '.join(f"{row['account']}:{row['ticket']} {row['symbol']} "
+                          f"{row['side']} {row['volume']}"
+                          for row in report['unclaimed']))
+        if self.store is not None:
+            self.store.event('recovery', **{k: v for k, v in report.items()
+                                            if k != 'unclaimed'})
         self.recovery = report
         return report
 
@@ -488,12 +520,56 @@ class Coordinator:
                 continue
             with self.lock:
                 self.legs[name] = leg
+                self.sweep_pendings(f'join:{name}', legs={name: leg})
                 self.resolve_symbols()
+                self.recover()
             joined.append(name)
             logging.warning(
                 "account '%s' joined: it answered and its instruments "
                 "were resolved", name)
         return joined
+
+    def sweep_pendings(self, when, legs=None):
+        """Cancel every pending of OURS on both accounts, and verify.
+
+        Magic-scoped, so the trader's own terminal orders are never
+        touched. A pending we failed to cancel is a CRITICAL line, not a
+        warning — it can fill unhedged with nobody watching.
+        """
+        report = {'when': when, 'cancelled': [], 'failed': [], 'unknown': []}
+        for name, leg in (self.legs if legs is None else legs).items():
+            pendings = leg.pending_orders()
+            if pendings is None:
+                # None means the leg could not be read — NOT "no orders".
+                report['unknown'].append(name)
+                logging.critical(
+                    "%s sweep: account '%s' could not be read, so it is "
+                    "UNKNOWN whether pendings of ours are resting there",
+                    when, name)
+                continue
+            for pending in pendings:
+                result = leg.cancel_order(pending['ticket'])
+                entry = dict(pending, account=name)
+                if result.get('cancelled'):
+                    if result.get('filled_volume'):
+                        # It filled before the cancel landed. That is an
+                        # orphan position, not a tidy cancel.
+                        entry['leaked_fill'] = result.get('filled_volume')
+                        entry['position_tickets'] = result.get(
+                            'position_tickets')
+                        logging.critical(
+                            "%s sweep: pending %s on '%s' FILLED before it "
+                            "could be cancelled — %s lots are on with no "
+                            "hedge", when, pending['ticket'], name,
+                            result.get('filled_volume'))
+                    report['cancelled'].append(entry)
+                else:
+                    entry['error'] = result.get('error')
+                    report['failed'].append(entry)
+                    logging.critical(
+                        "%s sweep: could NOT cancel pending %s on '%s': %s",
+                        when, pending['ticket'], name, result.get('error'))
+        return report
 
     def resolve_symbols(self):
         """Read both legs' contract specs from MT5 — never typed in.
@@ -566,13 +642,47 @@ class Coordinator:
     def poll_once(self):
         """One pass over every enabled pair. Returns the snapshot dict."""
         with self.lock:
-            return self._poll_once()
+            snapshot = self._poll_once()
+            self._stamp_our_tickets()
+            return snapshot
 
     #: How often config.json is looked at for a Managed Accounts change.
     MIRROR_WATCH_SEC = 3.0
 
     #: The words a MAKER exit closes under (`algo_exit`: the profit
     #: target and back to the mean rest at their level).
+    def _stamp_our_tickets(self):
+        """Write every ticket the book is holding into OUR ledger.
+
+        Done on every poll, and cheap: it is INSERT OR IGNORE on a
+        handful of rows. The point is durability, not speed - a ticket
+        recorded here stays recorded after the book stops holding it,
+        which is exactly the case that cost a trader two legs of a live
+        spread. See database.py's our_tickets table.
+
+        Never fatal. A ledger that cannot be written is a guard we do
+        not have; it is not a reason to stop trading, and the two other
+        signals - the book itself and the order comment - are
+        untouched.
+        """
+        if self.store is None:
+            return
+        rows = []
+        for position in self.book.positions():
+            for fill in (position.leg_a, position.leg_b):
+                if not fill:
+                    continue
+                for ticket in (fill.position_tickets or []):
+                    rows.append((fill.account, ticket, position.pair_key))
+        if not rows:
+            return
+        try:
+            self.store.remember_tickets(rows)
+        except Exception as e:
+            logging.critical('could not record our own tickets (%s) - the '
+                             'reconciler has the book and the order comment '
+                             'to go on, and nothing else', e)
+
     def reload_reference_fields(self):
         """Re-read the config and take the REFERENCE-ONLY pair fields.
 
@@ -696,7 +806,6 @@ class Coordinator:
             self._size_in_dollars(pair, md)
             self._algo_size_from_margin(pair)
             self.market[key] = md
-            self._last_md[key] = md
             body = self._work_algo(pair, md)
             self._track(pair, md, body)
             # LIMIT-mode orders are worked on the SAME pass that priced
@@ -777,7 +886,7 @@ class Coordinator:
                                      f"/{price((got[name] or {}).get('ask'))}"
                                      for name in ('A', 'B') if got.get(name))
                            if alive else
-                           'neither leg answered — is IBKR connected?'),
+                           'neither leg answered — is TT connected?'),
                 'ticks': got}
 
     def margin_per_spread(self, pair):
@@ -983,9 +1092,16 @@ class Coordinator:
         """Pick what a ladder runs: NONE, FAIR_SPREAD or ALGO.
 
         ALGO is a switch on the RUNNING engine and is never saved —
-        every restart comes up with it OFF. There is ONE mode, SIGNALS:
-        the Algo signals and the trader trades in TT. There is no mode
-        that trades.
+        every restart comes up with it off. `mode` is DRY_RUN (signals
+        only, the default) or LIVE (it trades), and LIVE needs
+        `confirmed` every time. The other two choices are the Fair
+        Spread window, which IS the pair's saved setting.
+
+        Algo or Manual, never both: LIVE is refused on a ladder with a
+        MANUAL position or a working order. Leaving LIVE while the Algo
+        holds a position needs `off_action` — 'close' it now, or hand it
+        to 'manual' — because a position nobody manages is the worst of
+        the three.
         """
         pair = self.config.pairs.get(pair_key)
         if pair is None:
@@ -998,13 +1114,31 @@ class Coordinator:
         mode = algo_module.clean_mode(mode)
         if mode is None:
             answer = {'ok': False, 'pair': pair_key,
-                      'reason': 'the Algo switch is OFF or SIGNALS — this '
-                                'desk never trades'}
-            self._record_switch(pair_key, chosen, str(mode), answer)
+                      'reason': 'the Algo switch is OFF, SIGNALS or LIVE'}
+            self._record_switch(pair_key, chosen, 'unknown', answer)
             return dict(answer, algo=None)
         with self.lock:
+            leaving_live = (self.algos.mode(pair_key) == algo_module.LIVE
+                            and not (chosen == algo_module.ALGO
+                                     and mode == algo_module.LIVE))
+            if leaving_live:
+                handed = self._hand_back(pair, off_action)
+                if not handed.get('ok'):
+                    return dict(handed, pair=pair_key, algo=None)
             if chosen == algo_module.ALGO:
-                answer = self.algos.turn_on(pair, mode)
+                if mode == algo_module.LIVE:
+                    refusal = self._live_refusal(pair)
+                    if refusal:
+                        answer = {'ok': False, 'pair': pair_key,
+                                  'reason': refusal}
+                        self._record_switch(pair_key, chosen, mode, answer)
+                        return dict(answer, algo=None)
+                adopt = [p.position_id for p in self.book.positions(pair_key)
+                         if getattr(p, 'source', MANUAL) == ALGO_SOURCE]
+                answer = self.algos.turn_on(pair, mode, confirmed,
+                                            adopt=adopt
+                                            if mode == algo_module.LIVE
+                                            else ())
             else:
                 self.algos.turn_off(pair_key)
                 pair.algo = chosen
@@ -1021,73 +1155,76 @@ class Coordinator:
         except Exception as e:
             logging.error('could not record the Algo switch: %s', e)
 
-    def algo_enter(self, pair, side, quantity, z=None):
-        """RECORD an Algo entry the trader took: both legs at the touch
-        now, tagged ALGO, owned by the ladder's Algo from here on (it
-        signals its exits and records them). Called from the "Record it"
-        button on an entry alert - never by the Algo itself."""
+    def _live_refusal(self, pair):
+        """Why this ladder cannot go LIVE, in words, or None."""
+        manual = [p for p in self.book.positions(pair.key)
+                  if getattr(p, 'source', MANUAL) != ALGO_SOURCE]
+        if manual:
+            net = sum(p.quantity if p.side is SpreadSide.BUY else -p.quantity
+                      for p in manual)
+            return (f'{pair.key} has {len(manual)} manual position(s) open '
+                    f'({net:+g} spreads) — Algo or Manual, never both. Close '
+                    f'them first.')
+        working = self.book.orders(pair.key)
+        if working:
+            return (f'{pair.key} has {len(working)} working order(s) — '
+                    f'cancel them before the Algo trades this ladder.')
+        return None
+
+    def _hand_back(self, pair, off_action):
+        """The Algo is leaving LIVE: what happens to what it holds."""
+        owned = [self.book.position(pid)
+                 for pid in self.algos.owned(pair.key)]
+        owned = [p for p in owned if p is not None and p.is_open]
+        if not owned:
+            return {'ok': True}
+        action = str(off_action or '').lower()
+        if action == 'manual':
+            for position in owned:
+                position.source = MANUAL
+                self.remember(position)
+            return {'ok': True, 'handed': [p.position_id for p in owned]}
+        if action == 'close':
+            failed = []
+            for position in owned:
+                answer = self.algo_exit(pair, position.position_id,
+                                        'the Algo was turned off')
+                if not answer.get('ok'):
+                    failed.append(answer.get('reason') or 'refused')
+            if failed:
+                # Still ON, still managing: a position the close could
+                # not take off must not also lose its manager.
+                return {'ok': False,
+                        'reason': 'could not close the Algo\'s position — '
+                                  + '; '.join(failed) + '. The Algo stays on.'}
+            return {'ok': True}
+        return {'ok': False, 'choose': ['close', 'manual'],
+                'positions': [p.position_id for p in owned],
+                'reason': f'the Algo holds {len(owned)} position(s) on '
+                          f'{pair.key} — close it now, or hand it to manual'}
+
+    def algo_enter(self, pair, side, quantity):
+        """A LIVE Algo entry: MARKET both legs, through the executor a
+        manual MARKET click uses, with the price the decision was taken
+        at as the slippage guard. Tagged ALGO and remembered."""
         with self.lock:
             md = self.market.get(pair.key)
             side = SpreadSide(getattr(side, 'value', side))
             level = executable_spread(md, side) if md else None
             result = self.enter(pair, side, md, quantity, level, 'algo')
+            if result.ok and result.working:
+                return {'ok': True, 'working': result.working,
+                        'reason': result.reason}
             if result.ok and result.position:
                 result.position.source = ALGO_SOURCE
                 self.remember(self.book.add_position(result.position))
-                self.algos.adopt(pair.key, result.position.position_id, z)
-                return {'ok': True, 'tt': result.tt,
+                return {'ok': True,
                         'position_id': result.position.position_id}
             if self.store is not None and result.reason:
                 self.store.event('refused', pair.key, reason=result.reason,
-                                 side=side.value, level=level, algo=True)
-            return {'ok': False, 'reason': result.reason or 'not recorded'}
-
-    def _tt_for(self, pair, side, quantity):
-        """The words an ENTRY alert puts in front of the trader: both
-        legs, sides and whole contracts, as they go into TT."""
-        from .recorder import tt_words
-        md = self.market.get(pair.key)
-        plan = self.recorder.size(pair, md, quantity)
-        if plan.get('reason'):
-            return plan['reason']
-        side = SpreadSide(getattr(side, 'value', side))
-        leg_a_side, leg_b_side = side.leg_sides()
-        return tt_words(pair, {'a': leg_a_side, 'b': leg_b_side},
-                        {'a': plan['leg_a_lots'], 'b': plan['leg_b_lots']},
-                        'place it').replace('Recorded — place it in TT',
-                                            'Place in TT')
-
-    def record_signal(self, pair_key, alert_id=None):
-        """The trader's one click on an entry alert: "Record it".
-
-        Records the trade the alert spelled out - its side and armed
-        quantity - at the touch NOW. A signal that is gone, or not an
-        entry, is refused in words."""
-        pair = self.config.pairs.get(pair_key)
-        if pair is None:
-            return {'ok': False, 'reason': f'no pair {pair_key}'}
-        block = self.algos.block(pair_key) or {}
-        alert = block.get('signal_alert') or {}
-        if not alert or alert.get('kind') != 'ENTRY':
-            return {'ok': False, 'reason': 'there is no entry signal on '
-                                           f'{pair_key} to record'}
-        if alert_id is not None and str(alert.get('id')) != str(alert_id):
-            return {'ok': False, 'reason': 'that signal has been replaced '
-                                           'by a newer one — nothing '
-                                           'recorded'}
-        if alert.get('recorded'):
-            return {'ok': False, 'reason': f"already recorded as "
-                                           f"{alert['recorded']}"}
-        quantity = alert.get('quantity')
-        if not quantity:
-            return {'ok': False, 'reason': 'the signal has no size — set '
-                                           'the Algo Qty'}
-        answer = self.algo_enter(pair, alert.get('side'), quantity,
-                                 z=alert.get('z'))
-        if answer.get('ok'):
-            self.algos.mark_recorded(pair_key, alert.get('id'),
-                                     answer.get('position_id'))
-        return answer
+                                 side=side.value, level=level, algo=True,
+                                 naked=result.naked)
+            return {'ok': False, 'reason': result.reason or 'not filled'}
 
     #: The window the ACTUAL fee rate is measured over, how many fills
     #: it needs before it is believed, and how often it is read again.
@@ -1097,20 +1234,17 @@ class Coordinator:
 
 
     def close(self, pair, position, md, reason, maker=True, level=None):
-        """RECORD the close of one position, both legs by ticket, at the
-        opposite side. Never refused for a guard; with no live price it
-        stands on the last prices seen and says so."""
-        return self.recorder.close_position(
-            pair, position, md, reason=reason,
-            last_md=self._last_md.get(pair.key))
+        """Close one position at market, by ticket, now. (`maker` and
+        `level` are W3's resting-close words: nothing rests at TT.)"""
+        return self.executor.close_position(pair, position, md,
+                                            reason=reason)
 
     def enter(self, pair, side, md, quantity, level, source):
-        """RECORD a spread going on: both legs at the touch, now."""
-        return self.recorder.market_entry(pair, side, md, quantity, level)
+        """Put a spread on: Mirror's both-legs-at-market crossing."""
+        return self.executor.market_entry(pair, side, md, quantity, level)
 
     def algo_exit(self, pair, position_id, reason):
-        """An Algo exit: RECORD the close of one position, both legs, by
-        TICKET, and raise the exit alert."""
+        """A LIVE Algo exit: close one position, both legs, by TICKET."""
         with self.lock:
             position = self.book.position(position_id)
             if position is None or not position.is_open:
@@ -1142,22 +1276,8 @@ class Coordinator:
                 pair, position, md,
                 f'Algo: {algo_module.EXIT_WORDS.get(reason, reason)}')
             self.remember(position)
-            return {'ok': bool(result.get('ok')), 'tt': result.get('tt'),
+            return {'ok': bool(result.get('ok')),
                     'reason': result.get('reason') or result.get('error')}
-
-    def signal_exit(self, pair, position_ids, reason):
-        """The Algo in SIGNALS says get out: RECORD the close of every
-        position behind the signal, each by its own ticket. No guard
-        withholds it."""
-        answers = []
-        for position_id in position_ids or ():
-            answers.append(self.algo_exit(pair, position_id, reason))
-        ok = bool(answers) and all(a.get('ok') for a in answers)
-        held = [a for a in answers if a.get('held')]
-        return {'ok': ok, 'held': bool(held),
-                'tt': '; '.join(a['tt'] for a in answers if a.get('tt')),
-                'reason': '; '.join(a['reason'] for a in answers
-                                    if a.get('reason')) or None}
 
     def _confirm_take_profit(self, pair, position, md):
         """(fresh market, None) when both legs, read again now, still
@@ -1758,16 +1878,18 @@ class Coordinator:
 
     def _leg_identity(self, pair):
         """Each leg's account, by the name it has on the Exchanges page,
-        and where its prices came from: 'IBKR GATEWAY', 'IBKR TWS',
-        'IBKR SIM' - the feed's own word, read live. None, not a guess,
-        when the feed could not be read."""
+        and where it is held - TT's own word for it (its company, else
+        its server), read live. None, not a guess, when TT could not be
+        read."""
         out = {}
         for leg, account in (('a', pair.account_a), ('b', pair.account_b)):
             info = self.account_info(account) or {}
             if not isinstance(info, dict):
                 info = getattr(info, '_asdict', lambda: {})()
-            app = info.get('app')
-            broker = f'IBKR {app}' if app else None
+            broker = info.get('company') or info.get('server')
+            if not broker:
+                configured = self.config.accounts.get(account)
+                broker = getattr(configured, 'server', None)
             out[f'leg_{leg}_account'] = account
             out[f'leg_{leg}_broker'] = broker or None
         return out
@@ -1837,11 +1959,14 @@ class Coordinator:
             return None
         try:
             rows = self._algo_positions(pair, md)
-            # SIGNALS: the recorded fills on one side are ONE position
-            # to read and to exit - one average, one target, one stop,
-            # one alert - and an exit records the close of each of them
-            # by its own ticket.
-            rows = combined.combine(rows, self._closes_working(pair))
+            if self.algos.mode(pair.key) != algo_module.LIVE:
+                # SIGNALS: the trader's fills on one side are ONE
+                # position to read and to exit - one average, one
+                # target, one stop, one alert. LIVE is not folded into
+                # one row - it closes each fill by its own ticket - but
+                # its trade and add share the averaged levels
+                # (`_average_algo_adds`).
+                rows = combined.combine(rows, self._closes_working(pair))
             return self.algos.observe(pair, md, rows,
                                       self._algo_gates(pair, md))
         except Exception as e:
@@ -3425,8 +3550,19 @@ class Coordinator:
         return stats
 
     def _go_dark(self, key, pair, tick_a, tick_b):
-        """A leg has no price at all. Say why in IBKR's own words, try
-        to fix it, and keep every exit alert standing."""
+        """A leg has no price at all. Say it in TT's own words, try to
+        fix it, WATCH it.
+
+        Missing is worse than stale and used to be treated as less: a
+        stale pair is logged, auto-refreshed and worked; a dark pair was
+        skipped in silence, orders and all. Whatever the cause - the
+        bridge dropping a subscription, TT, the exchange, the line, the
+        PC - the consequences here are identical and so is the answer.
+
+        A close is never touched from here. `watch_dark` leaves closing
+        groups alone: they rest nothing at TT, and a guard must never
+        prevent a close.
+        """
         dark = [name for name, tick in (('A', tick_a), ('B', tick_b))
                 if not tick]
         legs = {'A': (pair.account_a, pair.symbol_a, pair.meta_a),
@@ -3443,14 +3579,14 @@ class Coordinator:
                     state = None
             label = (meta or {}).get('local_symbol') or symbol
             if runner is None:
-                why = 'IBKR is not connected'
+                why = 'TT is not connected'
             elif state and state.get('text'):
                 why = state['text']
             else:
                 why = 'no price'
             said.append(f'leg {name} ({label}): {why}')
-        reason = ('; '.join(said) + ' — no spread: nothing is signalled, '
-                  'and exits stand on the last prices')
+        reason = ('; '.join(said) + ' — this pair is DARK: nothing is '
+                  'placed, and anything already resting is pulled')
         self._dark[key] = reason
         every = float(self.config.get('STALE_LOG_EVERY_SEC', 60.0))
         now = self.clock()
@@ -3464,7 +3600,10 @@ class Coordinator:
             return
         if now - self._dark_logged.get(key, 0.0) >= every:
             self._dark_logged[key] = now
-            logging.warning('%s: %s', key, reason)
+            logging.critical('%s: %s', key, reason)
+        # Same self-repair the stale path gets. A dropped subscription
+        # is the commonest cause and re-subscribing is what fixes it;
+        # withholding that from the WORSE case made no sense.
         self._auto_refresh(key, None)
         self.quoter.watch_dark(pair, reason)
 
@@ -3575,20 +3714,20 @@ class Coordinator:
     # -- what a click does ---------------------------------------------------
 
     def click(self, pair_key, side, level, quantity=None):
-        """One click on one row. One click is ONE trade RECORDED (or one
-        level held). The answer carries `tt`: exactly what to enter in
-        TT, for everything this click recorded."""
+        """One click on one row. One click is ONE order.
+
+        MARKET crosses both legs now with the clicked price as the
+        slippage guard; a click away from the market is a working order
+        HELD by the desk at that level, and both legs cross when the
+        spread reaches it (Mirror-MT5's TRIGGER working orders: nothing
+        rests at TT). Three clicks at one price are three orders,
+        individually cancellable.
+
+        The Market Grid and the ladder both come through here, so a grid
+        click and a ladder click at the same price are the same order.
+        """
         with self.lock:
-            self._click_records = []
-            try:
-                answer = self._click(pair_key, side, level, quantity)
-            finally:
-                records, self._click_records = self._click_records, None
-            if records:
-                answer = dict(answer)
-                answer['tt'] = '; '.join(r['tt'] for r in records
-                                         if r.get('tt'))
-                answer['recorded'] = [r.get('position_id') for r in records]
+            answer = self._click(pair_key, side, level, quantity)
             self._log_click(pair_key, side, level, quantity, answer)
             return answer
 
@@ -3675,9 +3814,9 @@ class Coordinator:
         pair = self.config.pairs.get(pair_key)
         if pair is None:
             return {'ok': False, 'reason': f'no pair {pair_key}'}
-        # Algo or Manual, never both: while this ladder's Algo is on a
-        # NEW manual record is refused here, in words. Closes do not come
-        # through this path.
+        # Algo or Manual, never both: while this ladder's Algo is LIVE a
+        # NEW manual order is refused here, in words. SIGNALS and off
+        # refuse nothing. Closes do not come through this path.
         refusal = self.algos.manual_order_refusal(pair_key)
         if refusal:
             return self._refuse(pair_key, side, level, refusal)
@@ -3803,6 +3942,124 @@ class Coordinator:
         return {'ok': False, 'refused': True, 'closed': list(closed),
                 'reason': reason}
 
+    def _quoting_leg_is_gone(self, pair, position):
+        """Is the leg a closing order would REST on already flat?
+
+        False when it is still there, and false when the leg could not
+        be READ: None is "unknown", never "flat" (spec §7). Acting on an
+        unreadable leg would market-close a position on no evidence,
+        which is the opposite mistake and a worse one.
+        """
+        leg = quoting_leg(pair)
+        fill = position.leg_a if leg == 'a' else position.leg_b
+        if fill is None or not fill.position_tickets:
+            return False
+        volume = self.executor.leg_open_volume(pair, leg, fill)
+        if volume is None:
+            return False
+        return volume <= 1e-9
+
+    def legs_share_an_account(self, pair):
+        """Two SEPARATE accounts that turned out to be one terminal.
+
+        One account carrying both legs is perfectly ordinary — spot
+        silver and the silver future at the same broker is a spread, and
+        a hedging account holds both sides at once. That case is
+        configured deliberately, by pointing both legs at the SAME
+        account, and it trades here like any other.
+
+        What this catches is the other thing, which looks identical on
+        the screen and is not the same at all: two accounts configured
+        as two, both attaching to one running terminal — a blank
+        terminal path on both is enough. Then the config says "hedged
+        across two brokers" while every order lands on one login, the
+        margin is one pool nobody is watching, and two runners are
+        fighting over one terminal. Entries are refused on that; closes
+        and cancels are never touched.
+        """
+        if pair.account_a == pair.account_b:
+            return None                      # deliberate, and supported
+        first = (self.account_info(pair.account_a) or {}).get('login')
+        second = (self.account_info(pair.account_b) or {}).get('login')
+        if first and second and first == second:
+            return first
+        return None
+
+    def pnl_check(self, ours, accounts, started, ours_net=None):
+        """Our open P&L against MT5's own — BOTH AS OF ONE MOMENT, AND
+        BOTH THE SAME KIND OF NUMBER.
+
+        GROSS against GROSS. MT5's `profit` is the floating P&L on the
+        two prices and nothing else: it carries no commission and no
+        swap. Ours was the NET figure - commission for both ends of both
+        legs already taken off by `mark_fees` - so the difference
+        carried the whole round trip's commission as a permanent,
+        structural gap that no market could ever close. On a desk paying
+        $3.50 a lot a side that is a row sitting red all session over a
+        disagreement that does not exist.
+
+        It was invisible here only because these accounts are billed at
+        $0.00 a lot. A number that is right only while a setting is zero
+        is not right.
+
+        The NET total is still what the trader is shown everywhere else,
+        and it is carried here too (`ours_net`) so the panel can show
+        both and say which one was compared. Nothing about the P&L a
+        trader reads has changed - only what this row compares it to.
+
+        A disagreement here means one of us is wrong about real money,
+        so it has to be shown. But the two halves are read on different
+        clocks: our marks come off the tick this poll just read, while
+        `account_info` is cached for ~5s. Comparing them was comparing
+        a photo taken now against one taken five seconds ago, so on a
+        moving market they ALWAYS differed and the row sat red all
+        session. A light that is always on is a light nobody reads, and
+        the day it means something nobody looks.
+
+        So the comparison is only made on the passes where every
+        account's profit was actually read from the terminal — a cache
+        stamp at or after this pass began — and the answer is then HELD
+        until the next such pass, carrying the time it was taken. Both
+        halves therefore always describe the same instant, the row goes
+        red only on a real disagreement, and nobody has to pick a
+        tolerance for market noise that would be wrong the moment a
+        pair with a different `k` is added.
+
+        Costs nothing: no extra round trip, and the cache is untouched.
+        """
+        fresh = []
+        for name in self.legs:
+            stamped = self._account_cache.get(name)
+            if stamped is None or stamped[0] < started:
+                return self._pnl_check      # a cache hit: not this pass
+            fresh.append(accounts.get(name))
+        if not fresh:
+            return self._pnl_check
+        # UNMEASURED IS NOT ZERO, at either end. An account that could
+        # not be read makes MT5's side unknown, and an unmarkable
+        # position makes ours unknown; neither is a difference of zero.
+        theirs = 0.0
+        for info in fresh:
+            profit = (info or {}).get('profit')
+            if info is None or not isinstance(profit, (int, float)):
+                theirs = None
+                break
+            theirs += float(profit)
+        self._pnl_check = {
+            'at': started,
+            #: GROSS, because `theirs` is gross. The comparison is the
+            #: whole point of the row and it has to be like for like.
+            'ours': ours,
+            #: ...and the net figure beside it, which is the number on
+            #: every other panel. Shown, never compared.
+            'ours_net': ours_net,
+            'basis': 'gross',
+            'theirs': theirs,
+            'difference': (None if ours is None or theirs is None
+                           else ours - theirs),
+        }
+        return self._pnl_check
+
     def _closed_at_market(self, closed, armed):
         """A click that RESTED nothing because there was nothing to rest
         against — said out loud.
@@ -3881,6 +4138,20 @@ class Coordinator:
             # What is left is not a spread any more, it is one naked
             # leg, and a naked leg cannot wait at a price. It is closed
             # BY TICKET, at market, now — and a close is never withheld.
+            if self._quoting_leg_is_gone(pair, position):
+                answer = self.executor.close_position(
+                    pair, position, self.market.get(pair.key),
+                    reason='the other leg was already gone')
+                if not answer.get('ok'):
+                    return (armed, max(left, 0.0), closed,
+                            book_module.close_failure(answer, position))
+                self.remember(position)
+                closed.append(position.position_id)
+                # The WHOLE position went: a naked leg cannot be
+                # part-closed at a level, so what came off is the
+                # ticket, not the slice the click reached.
+                left = sizing.tidy(left - float(position.quantity or 0.0))
+                continue
             # A target may already be armed here by AUTOMATION, at ITS
             # level. The trader has just named a different one, and a
             # click that silently rested at somebody else's price is a
@@ -4062,29 +4333,130 @@ class Coordinator:
                 self.quoter.work(pair, self.market.get(key))
         return pulled
 
-    def remember(self, position):
-        """Write a recorded position through to the database - and its
-        legs into the journal, so the Fills tab shows it.
+    def close_unclaimed(self, account, ticket):
+        """Close one unexplained position at the broker, by ticket.
 
-        On every change, not on a timer: a restart must find every
-        recorded trade exactly as it was."""
+        Only ever because a person asked. The volume comes from the
+        broker's own book, and a ticket MT5 no longer lists is already
+        gone rather than an error.
+        """
+        with self.lock:
+            row = self.reconciler.unclaimed.get((account, str(ticket)))
+            if row is None:
+                return {'ok': False, 'reason': f'{account}:{ticket} is not '
+                                               f'on the unclaimed list'}
+            # A TICKET THE BOOK HOLDS IS NOT UNEXPLAINED, whatever a
+            # stale notice says. This is the hedged leg of a live
+            # spread: closing it leaves the OTHER leg naked, which
+            # turns a cosmetic fault into an outright position the
+            # trader never asked for. The one button the screen offered
+            # for this position was this one.
+            #
+            # `close_position` on the pair is how a trader gets out of
+            # a spread; this is only ever for something nothing
+            # accounts for.
+            if (account, str(ticket)) in self.reconciler.known_tickets():
+                self.reconciler.unclaimed.pop((account, str(ticket)), None)
+                return {'ok': False, 'refused': True, 'reason': (
+                    f'{account}:{ticket} IS in the book — it is a leg of a '
+                    f'live position, not an unexplained one. Closing it '
+                    f'alone would leave the other leg naked. The notice '
+                    f'was stale and has been cleared; use Flatten on the '
+                    f'position itself.')}
+            leg = self.legs.get(account)
+            if leg is None:
+                return {'ok': False, 'reason': f"no leg runner for {account}"}
+            result = self.executor.close_tickets(
+                leg, row['symbol'], [ticket], row['side'],
+                comment='UNCLAIMED')
+            if result.get('ok'):
+                self.reconciler.unclaimed.pop((account, str(ticket)), None)
+                if self.store is not None:
+                    self.store.event('unclaimed_closed', None, account=account,
+                                     ticket=str(ticket), symbol=row['symbol'],
+                                     volume=row['volume'])
+            return result
+
+    def adopt_unclaimed(self, pair_key, ticket_a, ticket_b):
+        """Take two unexplained tickets into the book as one spread.
+
+        For the case the operator can see and we cannot: the two legs of
+        a pair that went on before the database existed, or under a
+        build that did not persist. Once adopted it is managed, marked
+        and closable like any other position.
+        """
+        with self.lock:
+            pair = self.config.pairs.get(pair_key)
+            if pair is None:
+                return {'ok': False, 'reason': f'no pair {pair_key}'}
+            rows = {}
+            for leg_key, ticket, account in (
+                    ('a', ticket_a, pair.account_a),
+                    ('b', ticket_b, pair.account_b)):
+                row = self.reconciler.unclaimed.get((account, str(ticket)))
+                if row is None:
+                    return {'ok': False,
+                            'reason': f'{account}:{ticket} is not on the '
+                                      f'unclaimed list'}
+                rows[leg_key] = row
+
+            # The SIDE of the spread comes from what leg B actually is:
+            # buying the spread is long B, and a position that says
+            # otherwise is not this pair's.
+            side = (SpreadSide.BUY if rows['b']['side'] == 'BUY'
+                    else SpreadSide.SELL)
+            leg_a_side, leg_b_side = side.leg_sides()
+            if rows['a']['side'] != leg_a_side.value:
+                return {'ok': False,
+                        'reason': (f"those two are not a hedge: leg B is "
+                                   f"{rows['b']['side']} so leg A must be "
+                                   f"{leg_a_side.value}, and it is "
+                                   f"{rows['a']['side']}")}
+
+            contract_a = (pair.meta_a or {}).get('contract_size')
+            contract_b = (pair.meta_b or {}).get('contract_size')
+            leg_a = LegFill(pair.account_a, rows['a']['symbol'], leg_a_side,
+                            rows['a']['volume'], rows['a']['price_open'],
+                            position_tickets=[rows['a']['ticket']],
+                            contract_size=contract_a, clock=self.clock)
+            leg_b = LegFill(pair.account_b, rows['b']['symbol'], leg_b_side,
+                            rows['b']['volume'], rows['b']['price_open'],
+                            position_tickets=[rows['b']['ticket']],
+                            contract_size=contract_b, clock=self.clock)
+            entry = (leg_b.price - float(pair.hedge_ratio) * leg_a.price
+                     if (leg_a.price and leg_b.price) else None)
+            quantity = (leg_b.volume / pair.clip_lots_b
+                        if pair.clip_lots_b else leg_b.volume)
+            position = SpreadPosition(
+                pair_key, side, quantity, leg_a, leg_b, entry,
+                OrderType.MARKET,
+                sizing.spread_units(leg_b.volume, contract_b),
+                clock=self.clock)
+            position.recovered = True
+            self.remember(self.book.add_position(position))
+            for leg_key, ticket, account in (
+                    ('a', ticket_a, pair.account_a),
+                    ('b', ticket_b, pair.account_b)):
+                self.reconciler.unclaimed.pop((account, str(ticket)), None)
+            if self.store is not None:
+                self.store.event('adopted', pair_key,
+                                 position_id=position.position_id,
+                                 tickets=[str(ticket_a), str(ticket_b)])
+            return {'ok': True, 'position': position.to_dict()}
+
+    def remember(self, position):
+        """Write a position through to the database.
+
+        On every change, not on a timer: the window between an order
+        filling and the state being safe is the window a crash turns
+        into an unrecoverable position.
+        """
         if self.store is not None and position is not None:
             try:
                 self.store.save_position(position)
             except Exception as e:                   # never lose the trade
                 logging.critical('could not persist %s: %s — a restart will '
                                  'not recover it', position.position_id, e)
-                return position
-            try:
-                pair = self.config.pairs.get(position.pair_key)
-                settings = (pair.exit_settings(self.config.settings)
-                            if pair is not None else {})
-                self.store.record_position_fills(position, {
-                    'a': settings.get('COMMISSION_PER_LOT_A'),
-                    'b': settings.get('COMMISSION_PER_LOT_B')})
-            except Exception as e:                   # the journal only
-                logging.error('could not journal %s: %s',
-                              position.position_id, e)
         return position
 
     def remember_all(self):
@@ -4092,10 +4464,11 @@ class Coordinator:
             self.remember(position)
 
     def account_health(self):
-        """The RECORDED book's margin, from each pair's entered figures,
-        and the day's recorded P&L. There is no broker account behind
-        it: no equity, no liquidation price - and a pair with no margin
-        entered is counted as UNKNOWN, never as zero."""
+        """The book's margin, from each pair's entered figures (TT does
+        not price a spread's margin; Orient's figures are entered), and
+        the day's realized P&L. A pair with no margin entered is counted
+        as UNKNOWN, never as zero. TT's own account figures are under
+        `accounts` beside it."""
         rows = {}
         total = 0.0
         unknown = []
@@ -4361,8 +4734,6 @@ class Coordinator:
                 'con_a': pair.symbol_a, 'con_b': pair.symbol_b,
                 # TT's bid / ask for the same contract (TT_PRICES =
                 # COMPARE), with the match and its state; None when off.
-                'tt_a': self._tt_leg(pair.symbol_a, pair.meta_a),
-                'tt_b': self._tt_leg(pair.symbol_b, pair.meta_b),
                 # A leg read x k (the crack's HO: $/gal x 42 = $/bbl):
                 # the screen shows TT's own price as price / k.
                 'quote_scale_a': quote_scale(pair.symbol_a),
@@ -4482,12 +4853,12 @@ class Coordinator:
                     if not o.is_working and o.reason
                     and self.clock() - o.created_at < DEAD_ORDER_MEMORY_SEC],
                 'quotes': self.quoter.snapshot(key),
-                # Each leg's feed, in IBKR's words: LIVE, EMPTY, REFUSED,
+                # Each leg's feed, in TT's words: LIVE, EMPTY,
                 # NO_SUCH_CONTRACT or NO_SESSION.
                 'feed_a': self._feed_state(pair.account_a, pair.symbol_a),
                 'feed_b': self._feed_state(pair.account_b, pair.symbol_b),
-                # The contracts as IBKR described them: local symbol,
-                # trading class, multiplier, tick, currency, expiry.
+                # The contracts as TT described them: alias, product,
+                # point value, tick, currency, expiry.
                 'meta_a': _public_meta(pair.meta_a),
                 'meta_b': _public_meta(pair.meta_b),
                 # Margin as entered, with its basis and the benefit.
@@ -4495,8 +4866,6 @@ class Coordinator:
                 # Each leg's last trade date and days left, and a warning
                 # a set number of days before. Never rolled silently.
                 'expiry': self.expiry_warning(pair),
-                # Why this pair cannot be recorded at all, or None.
-                'unpriceable': self.recorder.unpriceable(pair),
                 # What ONE Qty is on each leg, in money at the mid: the
                 # Algo window's margin panel, and the plain check that
                 # the two legs are the hedge beta says they are.
@@ -4516,8 +4885,11 @@ class Coordinator:
                 'leg_a_account': pair.account_a,
                 'leg_b_account': pair.account_b,
                 'working_buys': buys, 'working_sells': sells,
-                # Nothing ever rests at a broker from this desk.
-                'broker_pendings': 0,
+                # What is actually RESTING at TT for this pair, beside
+                # what our book thinks is working. They should agree.
+                'broker_pendings': sum(
+                    1 for quote in self.quoter.snapshot(key)
+                    if quote.get('ticket')),
                 # How many of the working orders are resting CLOSES. A
                 # closing order puts nothing at the broker by design,
                 # so counting it against `broker_pendings` made every
@@ -4544,9 +4916,9 @@ class Coordinator:
         accounts = {name: self.account_info(name) for name in self.legs}
         return {
             'at': started,
-            'desk': 'NEXUS IB',
-            #: The words on the Algo switch. There is no third.
-            'algo_modes': ['OFF', algo_module.SIGNALS],
+            'desk': 'NEXUS TT',
+            #: The words on the Algo switch.
+            'algo_modes': ['OFF', algo_module.SIGNALS, algo_module.LIVE],
             'confirm_market_clicks': bool(
                 self.config.get('CONFIRM_MARKET_CLICKS', False)),
             'row_height_px': self.config.get('ROW_HEIGHT_PX', 17),
@@ -4557,19 +4929,22 @@ class Coordinator:
             'command_poll_sec': self.config.get('COMMAND_POLL_SEC', 0.02),
             'loop_interval_sec': self._loop_interval,
             'poll_target_sec': self.config.get('POLL_INTERVAL_SEC'),
-            # The price source(s): which app answered, live or paper,
-            # CONNECTED or DISCONNECTED, and the streaming lines used.
+            # The TT account: CONNECTED or DISCONNECTED, the environment
+            # (SIM, UAT, ProdLive), and TT's own figures where it gives
+            # them. Named, not omitted: an absent account looked exactly
+            # like a quiet one on the screen.
             'accounts': accounts,
             'feed': self.feed_status(),
             'dark_accounts': self.dark_accounts(),
+            'reconciler': self.reconciler.snapshot(),
             'broker_clock': self.broker_clock(),
             'account_health': self.account_health(),
             'recovery': dict(self.recovery),
             'session_events': self.session_events[-50:],
-            # What was recorded lately (the toasts), and the EXIT ALERTS
-            # standing until the trader acknowledges them.
-            'records': list(self.records[-20:]),
-            'alerts': [dict(a) for a in self.alerts if not a.get('acked')],
+            'hedge_times_ms': list(self.quoter.hedge_times[-50:]),
+            'click_to_on_ms': list(self.executor.timings[-50:]),
+            # TT's net position per instrument beside our tickets'.
+            'tt_positions': self.tt_positions(),
             'pairs': pairs,
             'calendar': self._economic_calendar(pairs),
             # The spread scanner: when it last ran, and what is NEW.
@@ -4577,7 +4952,23 @@ class Coordinator:
             # The book's risk: the Risk page, and what every Algo's
             # risk gate is reading.
             'risk': self.risk_public(),
+            'magic': MAGIC_NUMBER,
         }
+
+    def tt_positions(self):
+        """TT's own net position per instrument beside what our tickets
+        add up to - they should agree (`TTBroker.tt_positions`)."""
+        out = []
+        for name, leg in self.legs.items():
+            reader = getattr(getattr(leg, 'broker', None), 'tt_positions',
+                             None)
+            if reader is None:
+                continue
+            try:
+                out.extend(dict(row, account=name) for row in reader())
+            except Exception as e:
+                logging.debug('TT positions on %s unreadable: %s', name, e)
+        return out
 
     def risk_public(self):
         """The book's risk for the screen (`risk.public`), or the reason
@@ -4617,15 +5008,6 @@ class Coordinator:
             for v in [(getattr(self, '_algo_sizing', None) or {}).get(key)]
             if v and v.get('by') == 'VOL'}
         return out
-
-    def _tt_leg(self, symbol, meta):
-        """One leg's TT twin and its price, or None with TT off."""
-        if self.tt is None:
-            return None
-        from .contracts import split_symbol
-        con_id = split_symbol(symbol)[0]
-        self.tt.want(con_id, meta)
-        return self.tt.quote(con_id)
 
     def expiry_warning(self, pair):
         """Both legs' days to their last trade date (IBKR's), and a
@@ -4670,120 +5052,22 @@ class Coordinator:
             return None
 
     def feed_status(self):
-        """Each price source: CONNECTED or DISCONNECTED, and its lines."""
+        """TT, per account: CONNECTED or DISCONNECTED, and its environment
+        (ProdSim / ProdLive) as the bridge said it on connecting."""
         out = {}
-        for name in self.config.accounts:
+        for name, account in self.config.accounts.items():
             runner = self.legs.get(name)
             alive = False
-            lines = None
             if runner is not None:
                 try:
                     alive = bool(runner.ping())
                 except Exception:
                     alive = False
-                try:
-                    lines = runner.line_count()
-                except Exception:
-                    lines = None
-            warn = None
-            if lines and lines[1]:
-                used, limit = lines
-                limit = int(self.config.get('IB_LINE_LIMIT', limit) or limit)
-                share = float(self.config.get('IB_LINE_WARN', 0.8) or 0.8)
-                if used >= limit:
-                    warn = (f'{used} of {limit} IBKR market-data lines in '
-                            f'use — the limit is reached; another leg will '
-                            f'not stream')
-                elif used >= share * limit:
-                    warn = (f'{used} of {limit} IBKR market-data lines in '
-                            f'use — close to the limit')
-                lines = (used, limit)
             out[name] = {'connected': alive,
                          'word': 'CONNECTED' if alive else 'DISCONNECTED',
-                         'lines': lines, 'lines_warning': warn}
+                         'environment': getattr(account, 'environment',
+                                                None)}
         return out
-
-    # -- records and alerts -----------------------------------------------
-
-    def _on_record(self, record):
-        """Everything the recorder books comes through here: into the
-        click's answer, onto the toasts, and - for every close - an EXIT
-        ALERT kept until the trader acknowledges it."""
-        record = dict(record, at=self.clock())
-        if self._click_records is not None:
-            self._click_records.append(record)
-        self.records.append(record)
-        del self.records[:-50]
-        if self.store is not None:
-            try:
-                self.store.event('recorded', record.get('pair'),
-                                 **{('record_kind' if k == 'kind' else k): v
-                                    for k, v in record.items()
-                                    if k != 'pair'})
-            except Exception as e:
-                logging.error('could not journal a record: %s', e)
-        if record.get('kind') == 'EXIT':
-            self.raise_alert(record.get('pair'), 'EXIT', record.get('tt'),
-                             position_id=record.get('position_id'),
-                             reason=record.get('reason'),
-                             live=record.get('live', True))
-
-    def _level_alert(self, alert):
-        if alert.get('kind') == 'LEVEL_ENTRY':
-            self.raise_alert(alert.get('pair'), 'ENTRY', alert.get('text'),
-                             position_id=alert.get('position_id'),
-                             level=alert.get('level'),
-                             side=alert.get('side'))
-
-    def raise_alert(self, pair_key, kind, text, **extra):
-        """An alert said ONCE and kept until acknowledged."""
-        self._alert_seq += 1
-        alert = dict(extra, id=f'{self.clock():.3f}-{self._alert_seq}',
-                     pair=pair_key, kind=kind, text=text, at=self.clock(),
-                     acked=False)
-        if not alert.get('live', True):
-            alert['text'] = f"{text} — prices not live"
-        self.alerts.append(alert)
-        # Acknowledged alerts are kept a while for the record, then go.
-        acked = [a for a in self.alerts if a.get('acked')]
-        for old in acked[:-100]:
-            self.alerts.remove(old)
-        return alert
-
-    def ack_alert(self, alert_id=None):
-        """The trader acknowledged an alert (or all, with None)."""
-        hit = 0
-        for alert in self.alerts:
-            if not alert.get('acked') and alert_id in (None, alert['id']):
-                alert['acked'] = True
-                hit += 1
-        return {'ok': bool(hit), 'acknowledged': hit}
-
-    def amend_fill(self, position_id, leg, which, price):
-        """The trader's TT fill for one leg of a recorded trade."""
-        with self.lock:
-            position = self.book.position(position_id)
-            if position is None and self.store is not None:
-                row = self.store.position(position_id)
-                if row is not None:
-                    position = SpreadPosition.from_dict(row)
-                    position.recovered = False
-            if position is None:
-                return {'ok': False, 'reason': f'no recorded trade '
-                                               f'{position_id}'}
-            pair = self.config.pairs.get(position.pair_key)
-            if pair is None:
-                return {'ok': False, 'reason': f'no pair '
-                                               f'{position.pair_key}'}
-            answer = self.recorder.amend_fill(pair, position, leg, which,
-                                              price)
-            if answer.get('ok'):
-                self.remember(position)
-                if self.store is not None:
-                    self.store.event('tt_fill', position.pair_key,
-                                     position_id=position_id, leg=leg,
-                                     which=which, price=price)
-            return answer
 
     def _calendar_env(self):
         """The .env as it is NOW: a key saved from the Calendar window is
@@ -4886,6 +5170,8 @@ class Coordinator:
             except Exception as e:                     # never die on one poll
                 logging.exception("poll failed: %s", e)
             self.run_session_cutoff()
+            self.reconcile_if_due()
+            self.journal_if_due()
             elapsed = self.clock() - began
             self.sleep(max(0.0, interval - elapsed))
 
@@ -4950,9 +5236,10 @@ class Coordinator:
                     self.session_clock.now(), *hours.cutoff)
                 if verdict is None:
                     continue
-                # Recorded now, by ticket, and an exit alert. No guard
+                # Urgent: market, by ticket, never resting. And no guard
                 # withholds it.
-                result = self.close(pair, position, md, verdict)
+                result = self.executor.close_position(pair, position, md,
+                                                      reason=verdict)
                 self.remember(position)
                 events.append({'pair': key, 'action': 'overnight_close',
                                'position': position.position_id,
@@ -4960,6 +5247,39 @@ class Coordinator:
                                'net_pnl': net_pnl, 'ok': result['ok']})
         self.session_events.extend(events)
         return events
+
+    def journal_if_due(self):
+        """Write what the BROKER says happened into the journal.
+
+        Read from MT5's own deal history rather than from our intentions,
+        so it also carries the trader's manual terminal clicks — `is_ours`
+        says which is which. Idempotent by deal id, and on its own slow
+        clock: a history query is not something to do three times a
+        second.
+        """
+        if self.store is None:
+            return None
+        every = float(self.config.get('JOURNAL_INTERVAL_SEC', 10.0) or 0.0)
+        if every <= 0:
+            return None
+        now = self.clock()
+        if self._last_journal is not None and now - self._last_journal < every:
+            return None
+        self._last_journal = now
+        written = 0
+        for name, leg in self.legs.items():
+            try:
+                rows = leg.order_log(
+                    int(self.config.get('JOURNAL_HOURS', 24)))
+            except Exception as e:
+                logging.error('journal: %s would not answer: %s', name, e)
+                continue
+            if rows is None:
+                # None is UNKNOWN, not "nothing traded".
+                logging.debug('journal: %s could not be read this pass', name)
+                continue
+            written += self.store.record_fills(name, rows, self.resolve_leg)
+        return written
 
     def resolve_leg(self, account, symbol, ticket=None):
         """(pair key, 'A'/'B') for a fill, where it belongs to a pair.
@@ -5010,17 +5330,46 @@ class Coordinator:
                    if leg_of(key)]
         return matches[0] if len(matches) == 1 else (None, None)
 
+    def reconcile_if_due(self):
+        """Every ~20s in LIVE. Assume you will lose track."""
+        every = float(self.config.get('RECONCILE_INTERVAL_SEC', 20.0) or 0.0)
+        if every <= 0:
+            return None
+        now = self.clock()
+        if self._last_reconcile is not None and now - self._last_reconcile < every:
+            return None
+        self._last_reconcile = now
+        try:
+            report = self.reconciler.run()
+            # A force-cleared ghost is a state change, and the database
+            # must not hand it back at the next restart.
+            if report and (report['ghosts'] or report['closed']):
+                self.remember_all()
+            if self.store is not None and report and (
+                    report['orphans'] or report['ghosts'] or report['closed']):
+                self.store.event('reconcile', **{
+                    'orphans': len(report['orphans']),
+                    'ghosts': len(report['ghosts']),
+                    'closed': report['closed'],
+                    'unknown_accounts': report['unknown_accounts']})
+            return report
+        except Exception as e:                      # never die on a pass
+            logging.exception("reconcile failed: %s", e)
+            return None
+
     def stop(self):
-        """Stop. The held levels do not survive: while this process is
-        down nobody is watching the spread. Recorded positions stay in
-        the database and are recovered at the next start."""
+        """Sweep before anything else, then stop.
+
+        Both DAY and GTC synthetics are cancelled here and do not resume
+        on restart: while this process is down nobody is watching the
+        spread, so an order that "survived" would be a promise nothing
+        could keep (spec §3.1).
+        """
         self._stop.set()
-        if self.tt is not None:
-            self.tt.stop()
-        self.book.cancel_where(reason='the system stopped — working levels '
+        self.book.cancel_where(reason='the system stopped — synthetic orders '
                                       'do not survive a restart')
-        return {'when': 'shutdown', 'cancelled': [], 'failed': [],
-                'unknown': []}
+        return self.sweep_pendings('shutdown')
+
 
 def _offered(leg, symbol):
     """What this account actually has that resembles the symbol asked for.

@@ -95,12 +95,12 @@ def test_a_zero_target_shows_break_even_alone(pair):
 
 def test_a_position_is_anchored_on_what_it_was_entered_at(pair, config, legs):
     """A take-profit that moves with the market is not a take-profit."""
-    from tttrader.recorder import Recorder
+    from tttrader.executor import PairExecutor
     from tttrader.coordinator import _meta_from_report
     pair.meta_a = _meta_from_report(legs['acct_a'].symbol_report(pair.symbol_a))
     pair.meta_b = _meta_from_report(legs['acct_b'].symbol_report(pair.symbol_b))
     pair.clip_lots_a = pair.clip_lots_b = 0.1
-    executor = Recorder(config, legs, sleep=lambda s: None)
+    executor = PairExecutor(config, legs, sleep=lambda s: None)
     from tttrader.spread import compute_spread
     md = compute_spread(pair, legs['acct_a'].tick(pair.symbol_a),
                         legs['acct_b'].tick(pair.symbol_b), pair.hedge_ratio)
@@ -206,7 +206,7 @@ def test_reaching_break_even_books_exactly_zero(pair):
     crossings — they are in the two prices — so the only fee still to
     subtract is commission. Land the closing touch on break-even and
     the net is zero, to the cent."""
-    from tttrader.recorder import mark_position
+    from tttrader.executor import mark_position
     from tttrader.models import LegFill, SpreadPosition
     pair.clip_lots_a = pair.clip_lots_b = 0.1
 

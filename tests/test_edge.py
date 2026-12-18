@@ -260,6 +260,8 @@ def test_the_report_runs_on_the_simulator_and_writes_every_pair(tmp_path):
     from tttrader.coordinator import Coordinator
     from tttrader.legs import LocalLeg
     from tttrader.simfeed import SimFeed
+    from tttrader.tt_broker import TTBroker
+    from tttrader.tt_sim import SimTT
     from tttrader.webapp import create_app
     path = tmp_path / 'config.json'
     path.write_text(json.dumps({'accounts': {'sim': {'exchange': 'SIM'}},
@@ -277,7 +279,9 @@ def test_the_report_runs_on_the_simulator_and_writes_every_pair(tmp_path):
         'name': 'Gold / Silver'}).get_json()
     assert body['ok'], body
     config = cfg.TraderConfig.from_file(str(path))
-    leg = LocalLeg(SimFeed(config.accounts['sim']))
+    leg = LocalLeg(TTBroker(config.accounts['sim'],
+                            SimTT(config.accounts['sim']),
+                            ledger_path=str(tmp_path)))
     assert leg.connect()
     coordinator = Coordinator(config, {'sim': leg},
                               status_path=str(tmp_path / 'st.json'),

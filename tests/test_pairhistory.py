@@ -8,12 +8,14 @@ import time
 
 import pytest
 
-from fake_ib import FakeGateway, gateway_feed
+from fake_tt import FakeTT, tt_feed
 from tttrader import chain, pairhistory
 from tttrader import config as cfg
 from tttrader.coordinator import Coordinator
 from tttrader.legs import LocalLeg
 from tttrader.simfeed import SimFeed
+from tttrader.tt_broker import TTBroker
+from tttrader.tt_sim import SimTT
 from tttrader.webapp import create_app
 
 DAY = 86400
@@ -220,26 +222,26 @@ def test_a_contract_IBKR_returns_nothing_for_is_said():
     assert 'no bars' in out['reason']
 
 
-# -- IBKR's own daily bars of an expired month (fake gateway) ---------------
+# -- TT's own daily bars of an expired month (through the bridge) ----------
 
 def test_the_feed_reads_daily_bars_of_an_expired_month():
-    gw = FakeGateway()
+    gw = FakeTT()
     gw.add_future(5001, 'CL', 'CLF6', 'NYMEX', 1000, 0.01, '20251219',
                   expired=True)
     gw.add_future(5002, 'CL', 'CLF7', 'NYMEX', 1000, 0.01, '20261218')
     gw.bars[5001] = [{'date': (_d('2025-12-01') + d - 1) * DAY, 'open': 60.0,
                       'high': 60.0, 'low': 60.0, 'close': 60.0 + d,
                       'volume': 1} for d in range(1, 13)]
-    feed = gateway_feed(gw)
+    feed = tt_feed(gw)
     try:
         rows, why = feed.all_months('CL', 'NYMEX', 'CL')
         assert [r['local_symbol'] for r in rows] == ['CLF6', 'CLF7'], why
         start = _d('2025-12-01') * DAY
         bars, source = feed.history_between('5001', 1440, start,
                                             start + 31 * DAY)
-        assert source == 'MIDPOINT' and len(bars) == 12
+        assert source == 'TT' and len(bars) == 12
         assert bars[0]['time'] == start and bars[0]['close'] == 61.0
-        assert gw.history_calls[-1][2] == '1 day'
+        assert gw.history_calls[-1][1] == 1440
     finally:
         feed.shutdown()
 
@@ -264,8 +266,9 @@ def desk(tmp_path):
         'name': 'HO CL'}).get_json()
     assert body['ok'], body
     config = cfg.TraderConfig.from_file(str(path))
-    sim = SimFeed(config.accounts['sim'])
-    leg = LocalLeg(sim)
+    sim = SimTT(config.accounts['sim'])
+    leg = LocalLeg(TTBroker(config.accounts['sim'], sim,
+                            ledger_path=str(tmp_path)))
     assert leg.connect()
     coordinator = Coordinator(config, {'sim': leg},
                               status_path=str(tmp_path / 'st.json'),
@@ -322,62 +325,6 @@ def test_today_s_beta_is_applied_without_reading_again(desk):
     # CONTROL: Load (refresh) reads IBKR again.
     coordinator.pair_history(pair.key, refresh=True)
     assert len(calls) == 2 * asked
-
-
-# -- IBKR's "no data" is an answer, not a pacing violation ------------------
-
-def test_IBKR_no_data_162_does_not_hold_history_or_ask_again():
-    """162 is IBKR's code for a pacing violation AND for "HMDS query
-    returned no data". Read as pacing, every expired month with no
-    MIDPOINT froze ALL history requests - the Algo's candles included -
-    and asked the same empty question four times."""
-    gw = FakeGateway()
-    gw.add_future(5001, 'CL', 'CLF6', 'NYMEX', 1000, 0.01, '20251219',
-                  expired=True)
-    gw.bars[5001] = [{'date': (_d('2025-12-01') + d) * DAY, 'open': 60.0,
-                      'high': 60.0, 'low': 60.0, 'close': 60.0,
-                      'volume': 1} for d in range(10)]
-    gw.no_midpoint.add(5001)
-    feed = gateway_feed(gw)
-    try:
-        feed.all_months('CL', 'NYMEX', 'CL')
-        start = _d('2025-12-01') * DAY
-        began = time.time()
-        bars, source = feed.history_between('5001', 1440, start,
-                                            start + 20 * DAY)
-        assert source == 'BID_ASK' and len(bars) == 10
-        time.sleep(0.1)                      # the error event lands
-        assert feed.pacer.violations == 0
-        assert feed.pacer.wait() < 2.5       # bursts only - no 15 s hold
-        assert time.time() - began < 5
-        asked = [c[2:] for c in gw.history_calls if c[0] == 5001]
-        assert asked.count(('1 day', 'MIDPOINT')) == 1
-        assert 'returned no data' in feed.history_errors[5001]
-        # CONTROL: a real pacing violation still holds everything.
-        gw.pacing_next = 1
-        feed.history_between('5001', 1440, start, start + 20 * DAY)
-        assert feed.pacer.violations == 1
-    finally:
-        feed.shutdown()
-
-
-def test_the_last_12_months_are_summed_up_on_their_own():
-    # A year at 10, then a year at 30: 25 is HIGH against both years,
-    # but LOW against the last 12 months.
-    today = _d('2026-12-08')
-    days = [(d, 0.0, 10.0, 0) for d in range(today - 700, today - 365)]
-    days += [(d, 0.0, 30.0 + (d % 2), 0) for d in range(today - 364, today)]
-    out = pairhistory.summary(days, 1.0, now=25.0, today=today)
-    assert out['pct'] > 45 and out['recent']['pct'] == 0.0
-    assert out['recent']['days'] == 364
-    assert out['recent']['median'] == pytest.approx(30.5)
-    assert out['recent']['low'] == 30.0 and out['recent']['high'] == 31.0
-    assert out['recent']['first'] == pairhistory._iso(today - 364)
-    # CONTROL: fewer than 20 days in the last year - not summed up.
-    few = [(d, 0.0, 10.0, 0) for d in range(today - 700, today - 366)]
-    few += [(d, 0.0, 30.0, 0) for d in range(today - 10, today)]
-    assert pairhistory.summary(few, 1.0, now=25.0,
-                               today=today)['recent'] is None
 
 
 # -- kept on disk: a restart asks IBKR nothing ------------------------------

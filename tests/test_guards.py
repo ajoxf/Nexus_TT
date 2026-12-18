@@ -5,7 +5,7 @@ prove each guard is the thing doing the withholding.
 import pytest
 
 from tttrader.coordinator import Coordinator
-from tttrader.recorder import Recorder as PairExecutor
+from tttrader.executor import PairExecutor
 from tttrader.models import SpreadSide
 from tttrader.spread import SpreadJumpTracker, compute_spread
 
@@ -158,16 +158,10 @@ def test_a_guard_never_prevents_a_close(engine, config, pair, legs):
     md = coordinator.market[pair.key]
     assert md['guard_reason']
 
-    # The guard is ON: an entry on this market is refused ...
-    assert executor.precheck(pair, SpreadSide.SELL, md, 1.0)
-    # ... and the close is recorded all the same, at the touch it would
-    # be closed at (a SELL spread buys B back at its ask, sells A at its
-    # bid).
     closed = executor.close_position(pair, result.position, md)
-    assert closed['ok'] and not closed.get('refused')
-    assert not result.position.is_open
-    assert result.position.leg_b.exit_price == pytest.approx(md['leg_b_ask'])
-    assert result.position.leg_a.exit_price == pytest.approx(md['leg_a_bid'])
+    assert closed['ok']
+    assert legs['acct_a'].broker.open_positions() == []
+    assert legs['acct_b'].broker.open_positions() == []
 
 
 
@@ -212,7 +206,7 @@ def test_a_refresh_that_answers_with_nothing_says_so(engine, pair):
     answer = coordinator.refresh_feed(pair.key)
 
     assert answer['ok'] is False
-    assert 'is IBKR connected' in answer['reason']
+    assert 'is TT connected' in answer['reason']
 
 
 
