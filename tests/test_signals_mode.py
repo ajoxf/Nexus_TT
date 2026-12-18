@@ -7,9 +7,9 @@ entry is recorded only when the trader says so ("Record it"); an exit
 RECORDS the close of their position and says it for TT.
 """
 
-from ibtrader import algodesk
-from ibtrader.database import Store
-from ibtrader.models import OrderType, SpreadSide
+from tttrader import algodesk
+from tttrader.database import Store
+from tttrader.models import OrderType, SpreadSide
 
 from tests.test_algo_desk import QUIET, block, engine, give_history, \
     nothing_sent

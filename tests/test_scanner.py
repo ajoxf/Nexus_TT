@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from ibtrader import catalogue, scanner
+from tttrader import catalogue, scanner
 
 DAY = scanner.DAY
 CAL = {'key': 'XX|XX|calendar', 'name': 'XX calendar', 'kind': 'calendar',
@@ -325,10 +325,10 @@ def test_only_stretched_candidates_not_in_the_scan_before_are_new():
 
 import json  # noqa: E402
 
-from ibtrader import config as cfg  # noqa: E402
-from ibtrader.coordinator import Coordinator  # noqa: E402
-from ibtrader.legs import LocalLeg  # noqa: E402
-from ibtrader.simfeed import SimFeed  # noqa: E402
+from tttrader import config as cfg  # noqa: E402
+from tttrader.coordinator import Coordinator  # noqa: E402
+from tttrader.legs import LocalLeg  # noqa: E402
+from tttrader.simfeed import SimFeed  # noqa: E402
 
 
 class Clock:
@@ -428,7 +428,7 @@ def test_the_snapshot_carries_what_is_new(engine):
 
 
 def test_telegram_says_a_new_find_once():
-    from ibtrader import telegram as tg
+    from tttrader import telegram as tg
     clock = Clock(1_800_000_000.0)
     watch = tg.AlertWatch(clock=clock)
     found = scanner.fresh({'rows': [_hot('HO|RB|inter')]}, None)

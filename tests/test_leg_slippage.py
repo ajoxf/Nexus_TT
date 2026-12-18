@@ -11,10 +11,10 @@ both ends.
 
 import pytest
 
-from ibtrader import slippage
-from ibtrader.coordinator import Coordinator
-from ibtrader.database import Store
-from ibtrader.models import LegFill, SpreadPosition, SpreadSide
+from tttrader import slippage
+from tttrader.coordinator import Coordinator
+from tttrader.database import Store
+from tttrader.models import LegFill, SpreadPosition, SpreadSide
 
 
 @pytest.fixture

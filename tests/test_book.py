@@ -2,8 +2,8 @@
 
 import pytest
 
-from ibtrader.book import Book
-from ibtrader.models import OrderType, SpreadPosition, SpreadSide
+from tttrader.book import Book
+from tttrader.models import OrderType, SpreadPosition, SpreadSide
 
 
 def short(pair, quantity, opened_at):
@@ -80,9 +80,9 @@ def test_net_position_is_signed_and_the_average_is_none_when_flat(pair):
 
 
 def test_the_average_entry_is_weighted_by_quantity(pair, config, legs):
-    from ibtrader.coordinator import _meta_from_report
-    from ibtrader.recorder import Recorder
-    from ibtrader.spread import compute_spread
+    from tttrader.coordinator import _meta_from_report
+    from tttrader.recorder import Recorder
+    from tttrader.spread import compute_spread
 
     pair.meta_a = _meta_from_report(legs['acct_a'].symbol_report(pair.symbol_a))
     pair.meta_b = _meta_from_report(legs['acct_b'].symbol_report(pair.symbol_b))

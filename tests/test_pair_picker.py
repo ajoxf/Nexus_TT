@@ -5,8 +5,8 @@ control."""
 import pytest
 
 from fake_ib import FakeGateway, gateway_feed
-from ibtrader import catalogue, pairbuild, pairstats
-from ibtrader.legs import LocalLeg
+from tttrader import catalogue, pairbuild, pairstats
+from tttrader.legs import LocalLeg
 
 GC, MGC, SI, CL, HO, BRL, CLG, CLH, OLD = (1001, 1002, 1003, 2001, 2002,
                                            3001, 2011, 2012, 1099)
@@ -286,7 +286,7 @@ def test_ice_brent_is_asked_for_as_COIL_on_IPE():
 
 
 def test_london_hours_are_read_on_londons_clock():
-    from ibtrader import hours
+    from tttrader import hours
     sessions = hours.parse('20261202:0100-20261202:2300', 'GB-Eire')
     start, end = sessions[0]
     assert start.utcoffset().total_seconds() == 0          # GMT in winter

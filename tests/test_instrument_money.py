@@ -17,8 +17,8 @@ Neither was checked anywhere. Both are cheap to check and impossible to
 notice, which is the worst combination a number can have.
 """
 
-from ibtrader import diagnostics
-from ibtrader.diagnostics import FAIL, PASS, WARN
+from tttrader import diagnostics
+from tttrader.diagnostics import FAIL, PASS, WARN
 
 
 def symbol(**over):

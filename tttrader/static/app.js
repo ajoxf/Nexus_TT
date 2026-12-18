@@ -58,7 +58,7 @@
     // percentages stay. Per browser.
     analysisPnl: (function () {
       try {
-        return window.localStorage.getItem('ibtrader.analysisPnl') || 'show';
+        return window.localStorage.getItem('tttrader.analysisPnl') || 'show';
       } catch (err) { return 'show'; }
     }()),
     // The SIGMA ZONE track's own range. A day by default: the rows are
@@ -592,7 +592,7 @@
   // The layout is per browser, in localStorage: it is a preference
   // about this screen, not state the engine should ever be asked about.
 
-  var LAYOUT_KEY = 'ibtrader.windows.v1';
+  var LAYOUT_KEY = 'tttrader.windows.v1';
   //: How much of a window must stay on the desktop, in pixels.
   var KEEP_VISIBLE_PX = 90;
   var layout = readLayout();
@@ -1708,7 +1708,7 @@
       function () {
         state.chartVp = !chartVpOn();
         try {
-          window.localStorage.setItem('ibtrader.chartVp',
+          window.localStorage.setItem('tttrader.chartVp',
                                       state.chartVp ? '1' : '0');
         } catch (err) { /* a preference */ }
         document.querySelectorAll('.chartwin').forEach(function (w) {
@@ -2873,7 +2873,7 @@
      * browser). */
     if (state.chartVp === undefined) {
       try {
-        state.chartVp = window.localStorage.getItem('ibtrader.chartVp')
+        state.chartVp = window.localStorage.getItem('tttrader.chartVp')
           !== '0';
       } catch (err) { state.chartVp = true; }
     }
@@ -3474,7 +3474,7 @@
   //: Ladders the trader has COMPACTED: the price ladder and the order
   //: controls hidden, the spread figures and the legs' books kept. A
   //: screen preference, remembered in this browser.
-  var COMPACT_KEY = 'ibtrader.compact.v1';
+  var COMPACT_KEY = 'tttrader.compact.v1';
   state.compact = (function () {
     try { return JSON.parse(window.localStorage.getItem(COMPACT_KEY)) || {}; }
     catch (e) { return {}; }
@@ -7498,7 +7498,7 @@
         if (e.target.classList.contains('an-pnl')) {
           state.analysisPnl = e.target.value;
           try {
-            window.localStorage.setItem('ibtrader.analysisPnl',
+            window.localStorage.setItem('tttrader.analysisPnl',
                                         state.analysisPnl);
           } catch (err) { /* a preference, not the money */ }
           render();
@@ -11485,7 +11485,7 @@ function anHeld(seconds) {
     });
     try {
       state.keysOff =
-        window.localStorage.getItem('ibtrader.keysOff') === '1';
+        window.localStorage.getItem('tttrader.keysOff') === '1';
     } catch (e) { state.keysOff = false; }
     function paintKeys() {
       var button = el('keys-toggle');
@@ -11495,7 +11495,7 @@ function anHeld(seconds) {
     paintKeys();
     try {
       state.soundOff =
-        window.localStorage.getItem('ibtrader.soundOff') === '1';
+        window.localStorage.getItem('tttrader.soundOff') === '1';
     } catch (e) { state.soundOff = false; }
     function paintSound() {
       var button = el('sound-toggle');
@@ -11506,7 +11506,7 @@ function anHeld(seconds) {
     el('sound-toggle').addEventListener('click', function () {
       state.soundOff = !state.soundOff;
       try {
-        window.localStorage.setItem('ibtrader.soundOff',
+        window.localStorage.setItem('tttrader.soundOff',
                                     state.soundOff ? '1' : '0');
       } catch (e) { /* a preference that does not survive a reload */ }
       paintSound();
@@ -11515,7 +11515,7 @@ function anHeld(seconds) {
     el('keys-toggle').addEventListener('click', function () {
       state.keysOff = !state.keysOff;
       try {
-        window.localStorage.setItem('ibtrader.keysOff',
+        window.localStorage.setItem('tttrader.keysOff',
                                     state.keysOff ? '1' : '0');
       } catch (e) { /* a preference that does not survive a reload */ }
       paintKeys();

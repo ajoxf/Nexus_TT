@@ -10,9 +10,9 @@ Orient's own figure.
 
 import pytest
 
-from ibtrader import telegram as tg
-from ibtrader.coordinator import Coordinator
-from ibtrader.models import OrderType, SpreadPosition
+from tttrader import telegram as tg
+from tttrader.coordinator import Coordinator
+from tttrader.models import OrderType, SpreadPosition
 
 
 @pytest.fixture

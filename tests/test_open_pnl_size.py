@@ -22,7 +22,7 @@ So every test here uses a size GREATER THAN ONE.
 
 import pytest
 
-from ibtrader.models import SpreadPosition, SpreadSide
+from tttrader.models import SpreadPosition, SpreadSide
 
 
 def position(side, quantity, entry, leg_b_lots, contract_b=100.0):

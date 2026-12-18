@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from ibtrader import config as cfg
+from tttrader import config as cfg
 
 
 def raw_with(**accounts):
@@ -158,7 +158,7 @@ def test_a_config_still_carrying_AutoRouting_loads_and_ignores_it():
     that still says `auto_route: true` on its pairs and
     `AUTO_ROUTE_ENABLED: true` in its settings — and must still load,
     with nothing armed by either."""
-    from ibtrader.config import PairConfig
+    from tttrader.config import PairConfig
     pair = PairConfig.from_dict('A|B', {'name': 'A vs B', 'auto_route': True})
     assert not hasattr(pair, 'auto_route')
     assert 'auto_route' not in pair.to_dict()
@@ -169,7 +169,7 @@ def test_a_config_copied_from_the_old_example_gets_the_faster_loop():
     pinned the loop at 0.3 s; the default is now 0.1 s. Exactly the old
     example's value goes back to the default. The control: any other
     number is the desk's own choice and stays."""
-    from ibtrader.config import DEFAULT_SETTINGS, TraderConfig
+    from tttrader.config import DEFAULT_SETTINGS, TraderConfig
     old = TraderConfig(pairs={}, settings={'POLL_INTERVAL_SEC': 0.3})
     assert old.get('POLL_INTERVAL_SEC') == DEFAULT_SETTINGS[
         'POLL_INTERVAL_SEC'] == 0.1
@@ -181,7 +181,7 @@ def test_the_old_example_poll_is_said_once_not_every_second(caplog):
     """The launcher re-reads config.json every second; the note filled the
     trading PC's console. Said once a process."""
     import logging
-    from ibtrader import config as cfg
+    from tttrader import config as cfg
     cfg._STALE_POLL_SAID = False
     with caplog.at_level(logging.INFO):
         for _ in range(5):

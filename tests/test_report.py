@@ -1,7 +1,7 @@
 """The printable trading report, from the Analysis record."""
 import json
 
-from ibtrader import analysis, report
+from tttrader import analysis, report
 
 
 def _trip(i, pnl, side='BUY', source='ALGO'):
@@ -361,9 +361,9 @@ def test_the_client_report_counts_trades_by_close_on_the_capital_set(
     file is never read as one - and without the setting the result is
     shown in money with no % on a capital nobody set."""
     import time as _time
-    from ibtrader.database import Store
-    from ibtrader.models import SpreadPosition
-    from ibtrader.webapp import create_app
+    from tttrader.database import Store
+    from tttrader.models import SpreadPosition
+    from tttrader.webapp import create_app
     now = _time.time()
     status = tmp_path / 'status.json'
     status.write_text(json.dumps({
@@ -473,7 +473,7 @@ def test_the_client_report_carries_the_capital_deployed_each_day():
     """Two trades on one day, one after the other on $1,000 of margin
     each: $1,000 deployed at most (not $2,000), the day's +$30 is +3% on
     it, and +1.5% on the $2,000 of margin the two trades used."""
-    from ibtrader import report as rp
+    from tttrader import report as rp
     day = 1_700_006_400                       # 00:00 UTC
     trips = [{'pnl': 10.0, 'margin': 1000.0, 'opened_at': day + 3600,
               'closed_at': day + 7200},
@@ -493,7 +493,7 @@ def test_the_client_report_carries_the_capital_deployed_each_day():
 
 def test_the_return_says_its_days_and_its_monthly_and_annual_pace():
     import pytest
-    from ibtrader import analysis as an
+    from tttrader import analysis as an
     # +1.13% over 7 days: (1.0113)^(30.4375/7) - 1 and ^(365/7) - 1.
     month, year = an.scaled_returns(1.13, 7)
     assert month == pytest.approx(5.00, abs=0.01)

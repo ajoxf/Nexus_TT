@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from ibtrader.webapp import create_app
+from tttrader.webapp import create_app
 
 TOKEN = '123456789:' + 'A' * 35
 

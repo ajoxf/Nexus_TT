@@ -4,10 +4,10 @@ prove each guard is the thing doing the withholding.
 
 import pytest
 
-from ibtrader.coordinator import Coordinator
-from ibtrader.recorder import Recorder as PairExecutor
-from ibtrader.models import SpreadSide
-from ibtrader.spread import SpreadJumpTracker, compute_spread
+from tttrader.coordinator import Coordinator
+from tttrader.recorder import Recorder as PairExecutor
+from tttrader.models import SpreadSide
+from tttrader.spread import SpreadJumpTracker, compute_spread
 
 
 class FakeClock:

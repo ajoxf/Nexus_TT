@@ -8,8 +8,8 @@ import time
 
 import pytest
 
-from ibtrader import ttmatch
-from ibtrader.ttprices import TTPrices
+from tttrader import ttmatch
+from tttrader.ttprices import TTPrices
 from tests.fake_ttbridge import FakeTTBridge
 
 CL = {'exchange': 'NYMEX', 'trading_class': 'CL', 'symbol': 'CL',
@@ -180,7 +180,7 @@ def test_a_half_price_is_empty_never_live():
 
 def test_with_tt_prices_off_the_desk_asks_the_bridge_nothing(config, legs,
                                                             tmp_path):
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     config.settings['TT_PRICES'] = 'OFF'
     coordinator = Coordinator(config, legs,
                               status_path=str(tmp_path / 's.json'),
@@ -191,7 +191,7 @@ def test_with_tt_prices_off_the_desk_asks_the_bridge_nothing(config, legs,
 
 def test_CONTROL_with_tt_prices_on_compare_each_leg_carries_its_twin(
         config, legs, tmp_path):
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     fake = FakeTTBridge({'CL Feb27': (85.76, 85.79)})
     config.settings['TT_PRICES'] = 'COMPARE'
     config.settings['TT_BRIDGE_PORT'] = fake.port

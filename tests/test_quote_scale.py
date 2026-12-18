@@ -6,11 +6,11 @@ at scale 1."""
 
 import pytest
 
-from ibtrader import pairbuild
-from ibtrader.config import PairConfig, TraderConfig
-from ibtrader.contracts import quote_scale, scaled_report, split_symbol
-from ibtrader.coordinator import Coordinator
-from ibtrader.models import SpreadSide
+from tttrader import pairbuild
+from tttrader.config import PairConfig, TraderConfig
+from tttrader.contracts import quote_scale, scaled_report, split_symbol
+from tttrader.coordinator import Coordinator
+from tttrader.models import SpreadSide
 
 
 def test_a_key_carries_its_scale_and_a_plain_key_is_scale_1():

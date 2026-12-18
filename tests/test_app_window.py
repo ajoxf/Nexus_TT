@@ -19,7 +19,7 @@ ships and there is no new build toolchain.
 import os
 from pathlib import Path
 
-from ibtrader import appwindow
+from tttrader import appwindow
 
 WINDOWS_ENV = {
     'PROGRAMFILES(X86)': r'C:\Program Files (x86)',

@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from ibtrader import config as cfg
-from ibtrader.webapp import create_app
+from tttrader import config as cfg
+from tttrader.webapp import create_app
 
-STATIC = Path(__file__).resolve().parent.parent / 'ibtrader' / 'static'
-TEMPLATES = Path(__file__).resolve().parent.parent / 'ibtrader' / 'templates'
+STATIC = Path(__file__).resolve().parent.parent / 'tttrader' / 'static'
+TEMPLATES = Path(__file__).resolve().parent.parent / 'tttrader' / 'templates'
 
 
 @pytest.fixture
@@ -390,7 +390,7 @@ def test_a_typo_is_not_quietly_saved_as_a_new_setting(client, paths):
 def test_the_engine_publishes_what_a_click_will_do(config, legs, tmp_path):
     """The UI arms itself from the ENGINE's answer, never from its own
     idea of what was last selected."""
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     coordinator = Coordinator(config, legs, sleep=lambda s: None)
     coordinator.start()
     coordinator.poll_once()
@@ -405,8 +405,8 @@ def test_the_engine_publishes_what_a_click_will_do(config, legs, tmp_path):
 
 
 def _recorded_engine(config, legs, margin):
-    from ibtrader.coordinator import Coordinator
-    from ibtrader.models import SpreadSide
+    from tttrader.coordinator import Coordinator
+    from tttrader.models import SpreadSide
     coordinator = Coordinator(config, legs, sleep=lambda s: None)
     coordinator.start()
     coordinator.poll_once()
@@ -499,7 +499,7 @@ def test_the_snapshot_is_only_re_read_when_it_has_actually_changed(
     failed on the one operating system it is about.
     """
     import time as clock
-    from ibtrader import atomicfile
+    from tttrader import atomicfile
     write_status(paths)
     first = client.get('/api/status').get_json()
 
@@ -550,7 +550,7 @@ def test_the_desk_never_runs_flasks_debugger_whatever_the_env_says(
     """An old Stat_Arb_W3 .env sets FLASK_DEBUG=true, and Flask obeys
     that by itself unless told otherwise."""
     import sys
-    from ibtrader import webapp
+    from tttrader import webapp
     monkeypatch.setenv('FLASK_DEBUG', 'true')
     seen = {}
     monkeypatch.setattr('flask.Flask.run',

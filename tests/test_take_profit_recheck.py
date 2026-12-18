@@ -10,7 +10,7 @@ the opportunity, and the stop still stands meanwhile.
 
 import pytest
 
-from ibtrader.models import SpreadSide
+from tttrader.models import SpreadSide
 
 from test_atr_levels import atr_mode
 from test_tp_sl_size import engine, opened

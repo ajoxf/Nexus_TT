@@ -17,7 +17,7 @@ lists the files that are still W3's and how to carry a fix across.
   it behind `| tail`.
 - **No order path, anywhere.** No module defines, imports or calls
   `placeOrder`, `cancelOrder`, `reqGlobalCancel`, `place_order` or the
-  like, and `ib_async` is imported ONLY by `ibtrader/ib_feed.py`.
+  like, and `ib_async` is imported ONLY by `tttrader/ib_feed.py`.
   `tests/test_no_order_path.py` fails the build otherwise, and has a
   control (a planted module that does so makes it fail).
 - **Read-only twice:** in code (above) and in the app (the user ticks

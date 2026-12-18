@@ -57,12 +57,12 @@ except ImportError as exc:                 # missing, or a blocked DLL
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from conftest import FakeBroker, FakeSymbol                      # noqa: E402
-from ibtrader.commands import CommandRunner                     # noqa: E402
-from ibtrader.config import PairConfig, TraderConfig            # noqa: E402
-from ibtrader.coordinator import Coordinator                    # noqa: E402
-from ibtrader.database import Store                             # noqa: E402
-from ibtrader.legs import LocalLeg                              # noqa: E402
-from ibtrader.webapp import create_app                          # noqa: E402
+from tttrader.commands import CommandRunner                     # noqa: E402
+from tttrader.config import PairConfig, TraderConfig            # noqa: E402
+from tttrader.coordinator import Coordinator                    # noqa: E402
+from tttrader.database import Store                             # noqa: E402
+from tttrader.legs import LocalLeg                              # noqa: E402
+from tttrader.webapp import create_app                          # noqa: E402
 from test_ui_browser import chromium_path                        # noqa: E402
 
 
@@ -167,7 +167,7 @@ class Desk:
         browser is the only piece missing here, and everything the click
         actually costs money through is still in it.
         """
-        from ibtrader.commands import CommandLog
+        from tttrader.commands import CommandLog
         command_id = CommandLog(self.paths['commands']).submit(kind, payload)
         self.wait_for(lambda: self.result(command_id) is not None,
                       f'the {kind} command was never executed', timeout)

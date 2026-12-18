@@ -43,9 +43,9 @@ except ImportError:
 
 from zoneinfo import ZoneInfo                         # noqa: E402
 
-from ibtrader.config import TraderConfig              # noqa: E402
-from ibtrader.coordinator import Coordinator          # noqa: E402
-from ibtrader.legs import LocalLeg                    # noqa: E402
+from tttrader.config import TraderConfig              # noqa: E402
+from tttrader.coordinator import Coordinator          # noqa: E402
+from tttrader.legs import LocalLeg                    # noqa: E402
 
 CT = ZoneInfo('America/Chicago')
 REASONS = {'STOP_LOSS': 'stop loss', 'PROFIT_TARGET': 'target',
@@ -87,9 +87,9 @@ def find_pair(config, wanted):
 
 def feed_for(account):
     if account.is_sim:
-        from ibtrader.simfeed import SimFeed
+        from tttrader.simfeed import SimFeed
         return SimFeed(account)
-    from ibtrader.ib_feed import IBFeed
+    from tttrader.ib_feed import IBFeed
     return IBFeed(account, client_id_offset=7)
 
 
@@ -306,7 +306,7 @@ def trader_report(config, pair, window, answer, margin, title_bits,
                   capital=None):
     """The desk's own Trader report page (the format the live record
     is reported in), over the backtest's trades, with a BACKTEST banner."""
-    from ibtrader import analysis, report as trade_report
+    from tttrader import analysis, report as trade_report
     trade_report.DISPLAY_ZONE = CT     # trades on the exchange's clock
     positions, events = as_positions(pair, answer, margin)
     if capital is None:
@@ -405,7 +405,7 @@ def main():
                      'are both legs subscribed?')
         start = args.start.replace(' ', 'T')
         end = args.end.replace(' ', 'T') if args.end else None
-        from ibtrader import algo as algo_module
+        from tttrader import algo as algo_module
         saved_params = algo_module.clean_params(pair.algo_params)
         candles = None
         overrides = None

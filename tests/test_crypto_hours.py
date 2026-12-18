@@ -3,7 +3,7 @@
 import types
 from datetime import datetime
 
-from ibtrader.session import PairSession
+from tttrader.session import PairSession
 
 LATE = datetime(2026, 11, 21, 23, 30)          # a Saturday, late
 

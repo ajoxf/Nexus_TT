@@ -15,8 +15,8 @@ import tempfile
 
 import pytest
 
-from ibtrader import screenlock
-from ibtrader.webapp import create_app
+from tttrader import screenlock
+from tttrader.webapp import create_app
 
 
 @pytest.fixture
@@ -222,10 +222,10 @@ def test_a_restart_comes_back_locked():
 from pathlib import Path                                    # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-APP_JS = (ROOT / 'ibtrader' / 'static' / 'app.js').read_text(encoding='utf-8')
-INDEX = (ROOT / 'ibtrader' / 'templates' /
+APP_JS = (ROOT / 'tttrader' / 'static' / 'app.js').read_text(encoding='utf-8')
+INDEX = (ROOT / 'tttrader' / 'templates' /
          'index.html').read_text(encoding='utf-8')
-SETTINGS_JS = (ROOT / 'ibtrader' / 'static' /
+SETTINGS_JS = (ROOT / 'tttrader' / 'static' /
                'settings.js').read_text(encoding='utf-8')
 
 

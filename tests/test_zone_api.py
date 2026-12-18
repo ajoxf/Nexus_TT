@@ -7,8 +7,8 @@ import time
 
 import pytest
 
-from ibtrader.database import Store
-from ibtrader.webapp import create_app
+from tttrader.database import Store
+from tttrader.webapp import create_app
 
 DAY = 86400.0
 

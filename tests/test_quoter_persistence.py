@@ -15,9 +15,9 @@ the levels' own path.
 
 import pytest
 
-from ibtrader.coordinator import Coordinator
-from ibtrader.database import Store
-from ibtrader.models import SpreadSide
+from tttrader.coordinator import Coordinator
+from tttrader.database import Store
+from tttrader.models import SpreadSide
 
 
 @pytest.fixture

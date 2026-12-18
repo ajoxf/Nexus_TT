@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from ibtrader.coordinator import Coordinator, ladder_rows
-from ibtrader.models import SpreadSide
+from tttrader.coordinator import Coordinator, ladder_rows
+from tttrader.models import SpreadSide
 
 
 def test_the_ladder_and_the_grid_read_one_snapshot(config, pair, legs,
@@ -46,7 +46,7 @@ def test_account_info_is_cached_not_polled(config, legs):
 
 def test_two_pairs_on_one_symbol_cost_one_tick_each_poll(config, pair, legs):
     """The poll budget is what decides whether the ladder keeps up."""
-    from ibtrader.config import PairConfig
+    from tttrader.config import PairConfig
     twin = PairConfig('twin', leg_a={'account': 'acct_a', 'symbol': 'XAUUSD_'},
                       leg_b={'account': 'acct_b', 'symbol': 'GC1226'},
                       increment=0.01)

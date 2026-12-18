@@ -6,8 +6,8 @@ Nothing is sent at any step."""
 
 import pytest
 
-from ibtrader import analysis, report as trade_report
-from ibtrader.database import Store
+from tttrader import analysis, report as trade_report
+from tttrader.database import Store
 
 from test_algo_warmup import engine, entry_signal, give_history, stretch
 

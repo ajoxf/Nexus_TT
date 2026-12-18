@@ -11,8 +11,8 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from ibtrader import slippage
-from ibtrader.database import Store
+from tttrader import slippage
+from tttrader.database import Store
 
 
 def position(**overrides):
@@ -33,7 +33,7 @@ def test_money_uses_the_one_multiplier_and_nothing_else():
     where it cost $0.24."""
     assert slippage.money(0.01, position(spread_units=1000.0, quantity=2.0)) \
         == pytest.approx(10.0)
-    from ibtrader.models import SpreadPosition
+    from tttrader.models import SpreadPosition
     mark = SpreadPosition.mark
     assert 'spread_units' in mark.__code__.co_names or \
         'spread_units' in str(mark.__code__.co_names)
@@ -307,17 +307,17 @@ def test_the_slippage_page_on_a_24_7_desk_shows_the_last_day(tmp_path):
     tab whatever the hour, on the default 24/7 desk."""
     import json
     import time as _time
-    from ibtrader.database import Store
-    from ibtrader.webapp import create_app
+    from tttrader.database import Store
+    from tttrader.webapp import create_app
     config = tmp_path / 'config.json'
     config.write_text(json.dumps({'accounts': {}, 'pairs': {},
                                   'settings': {'MARKET_HOURS': '24/7'}}))
     status = tmp_path / 'status.json'
     status.write_text(json.dumps({'at': _time.time(), 'engine': 'up'}))
-    db_path = tmp_path / 'ibtrader.db'
+    db_path = tmp_path / 'tttrader.db'
     store = Store(str(db_path))
     now = _time.time()
-    from ibtrader.models import SpreadPosition
+    from tttrader.models import SpreadPosition
     leg = {'side': 'BUY', 'volume': 1.0, 'price': 1.0, 'contract_size': 1.0,
            'symbol': 'X', 'account': 'a'}
     store.save_position(SpreadPosition.from_dict(dict(

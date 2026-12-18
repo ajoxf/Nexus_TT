@@ -23,9 +23,9 @@ opposite, so none of them can pass by doing nothing.
 
 import pytest
 
-from ibtrader.coordinator import Coordinator
-from ibtrader.models import OrderState, SpreadSide
-from ibtrader.quoter import closing_trigger_reached
+from tttrader.coordinator import Coordinator
+from tttrader.models import OrderState, SpreadSide
+from tttrader.quoter import closing_trigger_reached
 
 
 @pytest.fixture
@@ -289,7 +289,7 @@ def test_the_CONTROL_an_automations_close_still_says_take_profit():
     the order, so a close automation armed is not reported as the
     trader's."""
     from types import SimpleNamespace
-    from ibtrader.quoter import Quoter
+    from tttrader.quoter import Quoter
 
     auto = SimpleNamespace(orders=[SimpleNamespace(auto_armed=True)])
     hand = SimpleNamespace(orders=[SimpleNamespace(auto_armed=False)])

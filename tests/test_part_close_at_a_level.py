@@ -22,8 +22,8 @@ made deliberately at full size, and each of those is somebody's exit.
 
 import pytest
 
-from ibtrader.coordinator import Coordinator
-from ibtrader.models import SpreadSide, OrderType
+from tttrader.coordinator import Coordinator
+from tttrader.models import SpreadSide, OrderType
 
 
 @pytest.fixture

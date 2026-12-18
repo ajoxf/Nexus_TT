@@ -70,5 +70,5 @@ Expect to see `[ttbridge] TT environment ProdLive, listening on
 ## Protocol (version 1)
 
 One JSON object per line. The full protocol is written out in
-`ibtrader/ttprices.py`. `tests/fake_ttbridge.py` speaks it for the
+`tttrader/ttprices.py`. `tests/fake_ttbridge.py` speaks it for the
 Linux tests.

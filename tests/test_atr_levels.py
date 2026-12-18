@@ -10,9 +10,9 @@ has its control.
 
 import pytest
 
-from ibtrader import algo, algofilters, backtest
-from ibtrader.database import Store
-from ibtrader.models import SpreadPosition, SpreadSide
+from tttrader import algo, algofilters, backtest
+from tttrader.database import Store
+from tttrader.models import SpreadPosition, SpreadSide
 
 from test_algo_signal import feed, touch_signal
 from test_backtest import COST, LEVELS, PLAIN, ranging

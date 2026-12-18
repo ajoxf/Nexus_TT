@@ -16,12 +16,12 @@ import signal
 import sys
 import threading
 
-from ibtrader.commands import CommandRunner
-from ibtrader.config import TraderConfig
-from ibtrader.coordinator import Coordinator
-from ibtrader.database import Store
-from ibtrader import logsetup
-from ibtrader.legs import LocalLeg
+from tttrader.commands import CommandRunner
+from tttrader.config import TraderConfig
+from tttrader.coordinator import Coordinator
+from tttrader.database import Store
+from tttrader import logsetup
+from tttrader.legs import LocalLeg
 
 
 def build_legs(config):
@@ -39,10 +39,10 @@ def feed_leg(account):
     """IBKR (IB Gateway or TWS) or the simulator, as a price leg. None
     when it does not answer - retried later by `leg_factory`."""
     if account.is_sim:
-        from ibtrader.simfeed import SimFeed
+        from tttrader.simfeed import SimFeed
         leg = LocalLeg(SimFeed(account))
     else:
-        from ibtrader.ib_feed import IBFeed
+        from tttrader.ib_feed import IBFeed
         leg = LocalLeg(IBFeed(account))
     if leg.connect():
         logging.info("price source '%s' connected (%s)", account.name,
@@ -67,7 +67,7 @@ def main():
     parser.add_argument('--status', default='status.json')
     parser.add_argument('--commands', default='commands.jsonl')
     parser.add_argument('--results', default='results.json')
-    parser.add_argument('--db', default='ibtrader.db')
+    parser.add_argument('--db', default='tttrader.db')
     args = parser.parse_args()
 
     logging.basicConfig(

@@ -52,7 +52,7 @@ try:
 except ImportError as exc:                 # missing, or a blocked DLL
     pytest.skip(f'playwright unavailable: {exc}', allow_module_level=True)
 
-from ibtrader.webapp import create_app                        # noqa: E402
+from tttrader.webapp import create_app                        # noqa: E402
 
 
 #: How long a browser test waits for a publish to reach the screen.
@@ -390,7 +390,7 @@ def page(server):
             # read the desk's own layout back, as the trader's would.
             "try { if (!sessionStorage.getItem('bare-desk')) {"
             " sessionStorage.setItem('bare-desk', '1');"
-            " localStorage.setItem('ibtrader.windows.v1',"
+            " localStorage.setItem('tttrader.windows.v1',"
             " JSON.stringify({_desk: 1})); } } catch (e) {}")
         page.goto(url)
         page.wait_for_selector('.ladder .grid tbody tr')
@@ -439,7 +439,7 @@ def test_a_first_load_opens_W3s_desk_beside_the_ladders(page):
     again = context.new_page()
     try:
         again.add_init_script(
-            "localStorage.setItem('ibtrader.windows.v1',"
+            "localStorage.setItem('tttrader.windows.v1',"
             " JSON.stringify({_desk: 1}))")
         again.route('**/api/layout', lambda route: route.fulfill(
             status=200, content_type='application/json', body='{}'))
@@ -1780,7 +1780,7 @@ def test_tidy_puts_every_window_back_in_the_row(page):
     # layout of its own, so a reload stays tidy instead of reopening the
     # first-load desk.
     assert page.evaluate(
-        "() => window.localStorage.getItem('ibtrader.windows.v1')") in (
+        "() => window.localStorage.getItem('tttrader.windows.v1')") in (
             None, '{}', '{"_desk":1}')
 
 
@@ -1796,7 +1796,7 @@ def test_tidy_keeps_the_fair_window_in_the_row_across_renders(page):
     page.wait_for_selector('.window.fairwin', state='detached',
                            timeout=WAIT)
     page.evaluate("""() => {
-        window.localStorage.removeItem('ibtrader.windows.v1');
+        window.localStorage.removeItem('tttrader.windows.v1');
         window.MT5Trader.showFairWindow('XAUUSD_|GC1226', true);
     }""")
     page.wait_for_selector('.window.fairwin', timeout=WAIT)
@@ -2904,7 +2904,7 @@ def test_nothing_about_the_take_profit_is_sent_to_the_broker():
     """It is a price on the SCREEN. No bracket order, no broker-side
     stop — one leg stopping alone converts the hedge into a naked
     position, which is the rule this whole system is built around."""
-    source = (Path(__file__).resolve().parent.parent / 'ibtrader'
+    source = (Path(__file__).resolve().parent.parent / 'tttrader'
               / 'takeprofit.py').read_text(encoding='utf-8')
     for forbidden in ('place_limit', 'order(', 'send_market_order',
                       'sl=', 'tp='):
@@ -5751,7 +5751,7 @@ def write_chart_history(page, key, tf, count=150, age_sec=0.0,
                         volume=False):
     """What the engine writes when the chart asks for MT5's candles.
     `age_sec`: how long ago it was read - its candles end then."""
-    from ibtrader import chart
+    from tttrader import chart
     seconds = tf * 60
     now = time.time() - age_sec
     end = now - now % seconds
@@ -6020,7 +6020,7 @@ def test_the_monitor_takes_the_room_there_is(page):
     """A flat 560px default left the bottom third of the screen as bare
     desktop under a tab that is several screens long."""
     page.evaluate("""() => {
-        window.localStorage.removeItem('ibtrader.windows.v1');
+        window.localStorage.removeItem('tttrader.windows.v1');
         const s = window.MT5Trader.state;
         s.open = ['monitor:'];
         s.monitorTab = 'analysis';
@@ -6600,7 +6600,7 @@ def test_an_error_toast_is_given_a_timer_so_refusals_stop_stacking(page):
 
 def _slip_report(**over):
     """A report as `/api/slippage` builds it, from the real report code."""
-    from ibtrader import slippage
+    from tttrader import slippage
     from test_slippage_split import position
     body = slippage.report([position(**over)], names={'OIL': 'USOIL|UKOIL'},
                            window={'label': 'since Wed 18 Nov 16:55 broker '
@@ -7165,7 +7165,7 @@ def test_tidy_tiles_the_desk_edge_to_edge(page):
                     bottom(box['ladder']))
         # Saved like a layout made by hand.
         saved = page.evaluate(
-            "() => JSON.parse(localStorage.getItem('ibtrader.windows.v1'))")
+            "() => JSON.parse(localStorage.getItem('tttrader.windows.v1'))")
         assert saved['monitor:']['auto'] is False
         assert page.errors == []
         # Shift-Tidy: the plain row.
@@ -8415,7 +8415,7 @@ def test_a_ladder_can_be_compacted_to_its_figures_and_legs(page):
         "() => !document.querySelector('.window.ladder').classList"
         ".contains('compact')", timeout=WAIT)
     assert page.locator('.window.ladder .body').first.is_visible()
-    page.evaluate("() => localStorage.removeItem('ibtrader.compact.v1')")
+    page.evaluate("() => localStorage.removeItem('tttrader.compact.v1')")
 
 
 def test_tidy_with_compact_ladders_puts_each_algo_under_its_ladder(page):
@@ -8444,7 +8444,7 @@ def test_tidy_with_compact_ladders_puts_each_algo_under_its_ladder(page):
         assert abs(ab['y'] - (lb['y'] + lb['height'])) <= 12, (lb, ab)
         assert abs(ab['width'] - lb['width']) <= 2
     finally:
-        page.evaluate("() => localStorage.removeItem('ibtrader.compact.v1')")
+        page.evaluate("() => localStorage.removeItem('tttrader.compact.v1')")
         ladder_node = page.locator('.window.ladder.compact')
         if ladder_node.count():
             ladder_node.first.locator('.compact-btn').dispatch_event('click')
@@ -8487,7 +8487,7 @@ def test_the_settings_windows_have_room(page):
             assert on_top, fx
         ladder.locator('.ls-close').dispatch_event('click')
     finally:
-        page.evaluate("() => localStorage.removeItem('ibtrader.compact.v1')")
+        page.evaluate("() => localStorage.removeItem('tttrader.compact.v1')")
         node = page.locator('.window.ladder.compact')
         if node.count():
             node.first.locator('.compact-btn').dispatch_event('click')
@@ -8541,7 +8541,7 @@ def test_with_charts_the_desk_scrolls_sideways_instead_of_squeezing(page):
             " return d.scrollWidth > d.clientWidth + 5; }")
     finally:
         page.set_viewport_size({'width': 1400, 'height': 900})
-        page.evaluate("() => localStorage.removeItem('ibtrader.compact.v1')")
+        page.evaluate("() => localStorage.removeItem('tttrader.compact.v1')")
         node = page.locator('.window.ladder.compact')
         if node.count():
             node.first.locator('.compact-btn').dispatch_event('click')
@@ -8579,7 +8579,7 @@ def test_a_compact_ladder_can_be_stretched_from_its_corner(page):
         page.wait_for_timeout(300)
         assert ladder.bounding_box()['height'] <= before['height'] + 4
     finally:
-        page.evaluate("() => localStorage.removeItem('ibtrader.compact.v1')")
+        page.evaluate("() => localStorage.removeItem('tttrader.compact.v1')")
         node = page.locator('.window.ladder.compact')
         if node.count():
             node.first.locator('.compact-btn').dispatch_event('click')

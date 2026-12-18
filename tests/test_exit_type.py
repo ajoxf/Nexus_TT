@@ -7,8 +7,8 @@ them.)
 
 import pytest
 
-from ibtrader.config import PairConfig
-from ibtrader.coordinator import Coordinator
+from tttrader.config import PairConfig
+from tttrader.coordinator import Coordinator
 
 
 @pytest.fixture

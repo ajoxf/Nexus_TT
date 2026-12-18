@@ -9,7 +9,7 @@ as code, not by trusting anyone to remember it - and it fails the build:
    order classes, W3's `send_market_order` / `place_pending_limit` /
    `close_position_ticket`, or anything named `place_order`.
 2. The IB library (`ib_async`, `ib_insync`, `ibapi`) is imported by ONE
-   module only: `ibtrader/ib_feed.py`, the price module.
+   module only: `tttrader/ib_feed.py`, the price module.
 
 Every rule has a CONTROL: a planted module that breaks it must make the
 check fail, or the check proves nothing.
@@ -48,7 +48,7 @@ PRICE_MODULE = 'ib_feed.py'
 
 
 def _sources(root):
-    for path in sorted((root / 'ibtrader').rglob('*.py')):
+    for path in sorted((root / 'tttrader').rglob('*.py')):
         yield path
     for name in ('start.py', 'run_coordinator.py'):
         if (root / name).exists():
@@ -112,7 +112,7 @@ def test_no_module_defines_imports_or_calls_an_order_path():
 def test_the_price_module_is_the_one_place_the_ib_library_is_imported():
     """...and it IS imported there: a check that passes because the
     library is imported nowhere would pass on a desk with no prices."""
-    source = (ROOT / 'ibtrader' / PRICE_MODULE).read_text(encoding='utf-8')
+    source = (ROOT / 'tttrader' / PRICE_MODULE).read_text(encoding='utf-8')
     tree = ast.parse(source)
     imported = {(getattr(n, 'module', None) or n.names[0].name).split('.')[0]
                 for n in ast.walk(tree)
@@ -121,7 +121,7 @@ def test_the_price_module_is_the_one_place_the_ib_library_is_imported():
 
 
 def _plant(tmp_path, name, source):
-    package = tmp_path / 'ibtrader'
+    package = tmp_path / 'tttrader'
     package.mkdir(exist_ok=True)
     (package / '__init__.py').write_text('')
     (package / name).write_text(source)

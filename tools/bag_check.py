@@ -54,8 +54,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(
     __file__))))
 
-from ibtrader.config import AccountConfig          # noqa: E402
-from ibtrader.ib_feed import IBFeed                 # noqa: E402
+from tttrader.config import AccountConfig          # noqa: E402
+from tttrader.ib_feed import IBFeed                 # noqa: E402
 
 try:
     from dotenv import load_dotenv

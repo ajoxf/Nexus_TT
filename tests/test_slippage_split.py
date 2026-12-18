@@ -9,7 +9,7 @@ leaves the split unmeasured.
 
 import pytest
 
-from ibtrader import slippage
+from tttrader import slippage
 from test_leg_slippage import engine, round_trip          # noqa: F401
 
 
@@ -114,7 +114,7 @@ def test_a_share_of_a_loss_is_not_a_share():
 def test_a_recorded_legs_slip_is_unmeasured_until_its_TT_fill():
     """A recorded leg's price IS the touch it was recorded at, so its
     slip against that touch is not a measurement: None, never 0.00."""
-    from ibtrader import slippage as slip_module
+    from tttrader import slippage as slip_module
     position = {'leg_a': {'side': 'SELL', 'volume': 1, 'contract_size': 100,
                           'sent_price': 10.0, 'price': 10.0, 'tt': False},
                 'leg_b': {'side': 'BUY', 'volume': 1, 'contract_size': 100,
@@ -126,7 +126,7 @@ def test_a_recorded_legs_slip_is_unmeasured_until_its_TT_fill():
 
 
 def test_CONTROL_with_the_TT_fill_entered_the_slip_is_measured():
-    from ibtrader import slippage as slip_module
+    from tttrader import slippage as slip_module
     position = {'leg_a': {'side': 'SELL', 'volume': 1, 'contract_size': 100,
                           'sent_price': 10.0, 'price': 9.9, 'tt': True},
                 'leg_b': {'side': 'BUY', 'volume': 1, 'contract_size': 100,

@@ -9,12 +9,12 @@ import time
 import pytest
 
 from fake_ib import FakeGateway, gateway_feed
-from ibtrader import chain, pairhistory
-from ibtrader import config as cfg
-from ibtrader.coordinator import Coordinator
-from ibtrader.legs import LocalLeg
-from ibtrader.simfeed import SimFeed
-from ibtrader.webapp import create_app
+from tttrader import chain, pairhistory
+from tttrader import config as cfg
+from tttrader.coordinator import Coordinator
+from tttrader.legs import LocalLeg
+from tttrader.simfeed import SimFeed
+from tttrader.webapp import create_app
 
 DAY = 86400
 
@@ -187,7 +187,7 @@ def test_a_leg_read_x42_is_x42_in_the_history():
 
 def test_history_requests_are_paced_and_expired_months_come_from_disk(
         tmp_path):
-    from ibtrader.longtest import HistoryStore
+    from tttrader.longtest import HistoryStore
     broker = _book()
     waits = []
     first = pairhistory.read({'ib': Leg(broker)}, Pair('3', '13'), months=6,

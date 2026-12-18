@@ -20,8 +20,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import start                                                    # noqa: E402
-from ibtrader.config import PairConfig, TraderConfig            # noqa: E402
-from ibtrader.coordinator import Coordinator                    # noqa: E402
+from tttrader.config import PairConfig, TraderConfig            # noqa: E402
+from tttrader.coordinator import Coordinator                    # noqa: E402
 
 
 # -- a field this version no longer reads ---------------------------------
@@ -132,7 +132,7 @@ def test_a_good_config_has_no_problems(tmp_path):
 def test_a_key_typed_with_spaces_saves_as_the_tidy_one(tmp_path):
     """The server tidies it too, so a pair created from an older page —
     or by hand — lands under the key the ladder looks for."""
-    from ibtrader.webapp import _tidy_key
+    from tttrader.webapp import _tidy_key
     assert _tidy_key(' XAUUSD.f | GCZ6.f ') == 'XAUUSD.f|GCZ6.f'
     assert _tidy_key('XAUUSD.f|GCZ6.f') == 'XAUUSD.f|GCZ6.f'
 
@@ -155,7 +155,7 @@ def test_the_pair_type_DIFFERENT_reads_as_RELATED(tmp_path):
 # -- an account with no leg runner ----------------------------------------
 
 def _with_accounts(config, *names):
-    from ibtrader.config import AccountConfig
+    from tttrader.config import AccountConfig
     for i, name in enumerate(names):
         config.accounts[name] = AccountConfig(
             name, endpoint=f'127.0.0.1:{9101 + i}')
@@ -185,7 +185,7 @@ def test_recovery_reads_the_database_even_while_an_account_is_dark(
     """The book is RECORDED: there is no broker book on the dark
     account to read, so recovery from the database is complete - and
     the dark account is still named, not hidden behind it."""
-    from ibtrader.database import Store
+    from tttrader.database import Store
     _with_accounts(config, 'acct_a', 'acct_b')
     coordinator = Coordinator(config, {'acct_a': legs['acct_a']},
                               status_path=str(tmp_path / 'status.json'),
@@ -201,7 +201,7 @@ def test_recovery_completes_when_every_account_answers(config, legs,
                                                        tmp_path):
     """The control: the same path with both runners up - complete, and
     nothing dark."""
-    from ibtrader.database import Store
+    from tttrader.database import Store
     _with_accounts(config, 'acct_a', 'acct_b')
     coordinator = Coordinator(config, legs,
                               status_path=str(tmp_path / 'status.json'),

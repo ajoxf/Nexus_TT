@@ -9,8 +9,8 @@ to the broker from it.
 
 import pytest
 
-from ibtrader import takeprofit
-from ibtrader.models import SpreadSide
+from tttrader import takeprofit
+from tttrader.models import SpreadSide
 
 
 SETTINGS = {'COMMISSION_PER_LOT_A': 2.0, 'COMMISSION_PER_LOT_B': 3.0,
@@ -95,13 +95,13 @@ def test_a_zero_target_shows_break_even_alone(pair):
 
 def test_a_position_is_anchored_on_what_it_was_entered_at(pair, config, legs):
     """A take-profit that moves with the market is not a take-profit."""
-    from ibtrader.recorder import Recorder
-    from ibtrader.coordinator import _meta_from_report
+    from tttrader.recorder import Recorder
+    from tttrader.coordinator import _meta_from_report
     pair.meta_a = _meta_from_report(legs['acct_a'].symbol_report(pair.symbol_a))
     pair.meta_b = _meta_from_report(legs['acct_b'].symbol_report(pair.symbol_b))
     pair.clip_lots_a = pair.clip_lots_b = 0.1
     executor = Recorder(config, legs, sleep=lambda s: None)
-    from ibtrader.spread import compute_spread
+    from tttrader.spread import compute_spread
     md = compute_spread(pair, legs['acct_a'].tick(pair.symbol_a),
                         legs['acct_b'].tick(pair.symbol_b), pair.hedge_ratio)
     position = executor.market_entry(pair, SpreadSide.BUY, md, 1.0).position
@@ -123,7 +123,7 @@ def test_the_engine_prices_the_margin_from_both_entered_legs(config, pair,
                                                              legs):
     """One spread ties up margin on BOTH legs, and each leg's figure is
     the one the trader entered from Orient - nothing is derived here."""
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     pair.margin = {'a': {'initial': 3000.0}, 'b': {'initial': 2000.0},
                    'basis': 'OUTRIGHT', 'source': 'Orient'}
     coordinator = Coordinator(config, legs)
@@ -139,7 +139,7 @@ def test_a_leg_with_no_margin_entered_is_named_and_not_guessed(
         config, pair, legs):
     """No fallback onto a leverage or another base: a leg with nothing
     entered leaves the margin unpriced, and the note says which leg."""
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     pair.margin = {'a': {'initial': 3000.0}, 'b': {'initial': None},
                    'basis': 'OUTRIGHT'}
     coordinator = Coordinator(config, legs)
@@ -159,7 +159,7 @@ def test_no_margin_entered_means_NO_target_rather_than_another_base(
     worse than no target — it looks considered. Break-even, which needs
     no margin at all, still stands. Once B is entered, the target is
     drawn."""
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     pair.margin = {'a': {'initial': 3000.0}, 'b': {'initial': None},
                    'basis': 'OUTRIGHT'}
     coordinator = Coordinator(config, legs)
@@ -206,8 +206,8 @@ def test_reaching_break_even_books_exactly_zero(pair):
     crossings — they are in the two prices — so the only fee still to
     subtract is commission. Land the closing touch on break-even and
     the net is zero, to the cent."""
-    from ibtrader.recorder import mark_position
-    from ibtrader.models import LegFill, SpreadPosition
+    from tttrader.recorder import mark_position
+    from tttrader.models import LegFill, SpreadPosition
     pair.clip_lots_a = pair.clip_lots_b = 0.1
 
     body = takeprofit.describe(pair, market(), SETTINGS, spread_units=10.0)

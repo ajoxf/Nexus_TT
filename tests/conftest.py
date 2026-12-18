@@ -4,7 +4,7 @@ a network or a clock (the IBKR price module itself is tested against
 
 `FakeBroker` is a PRICE source: quotes, contract specs, history. It has
 no order methods because nothing on this desk sends an order; trades
-are RECORDED by `ibtrader.recorder`.
+are RECORDED by `tttrader.recorder`.
 """
 
 import sys
@@ -16,8 +16,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from ibtrader.config import PairConfig, TraderConfig           # noqa: E402
-from ibtrader.legs import LocalLeg                             # noqa: E402
+from tttrader.config import PairConfig, TraderConfig           # noqa: E402
+from tttrader.legs import LocalLeg                             # noqa: E402
 
 
 class FakeSymbol:
@@ -299,12 +299,12 @@ def _algos_start_off(monkeypatch):
     """The desk starts every Algo in SIGNALS (ALGO_ON_AT_START). The
     tests written for W3's ladder start with it OFF, as W3 did; the
     tests of the auto-start switch it back on."""
-    from ibtrader import config as cfg
+    from tttrader import config as cfg
     monkeypatch.setitem(cfg.DEFAULT_SETTINGS, 'ALGO_ON_AT_START', False)
     # The correlation-break filter ships ON (`algo.CORR_ON_DEFAULT`) and
     # reads daily bars these fakes do not have. The tests written before
     # it start with it off; its own tests switch it on.
-    from ibtrader import algo as algo_module
+    from tttrader import algo as algo_module
     monkeypatch.setitem(algo_module.DEFAULT_PARAMS, 'corr_on', False)
     # Depth-confirmed stops ship ON too; the stop tests written before
     # them expect a breach to fire on the poll that sees it.
@@ -325,7 +325,7 @@ def _no_economic_calendar(monkeypatch):
     """The calendar reads BLS, DOL and EIA on the trading PC. A
     coordinator built in a test has it off; the tests of the calendar
     itself switch it on, with agencies of their own."""
-    from ibtrader import config as cfg, econcal
+    from tttrader import config as cfg, econcal
 
     def offline(*args, **kwargs):
         raise ConnectionError('no network in tests')

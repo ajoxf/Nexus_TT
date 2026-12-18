@@ -16,11 +16,11 @@ import json
 
 import pytest
 
-from ibtrader import algo
-from ibtrader.commands import CommandRunner
-from ibtrader.coordinator import Coordinator
-from ibtrader.database import Store
-from ibtrader.models import OrderType, SpreadPosition, SpreadSide
+from tttrader import algo
+from tttrader.commands import CommandRunner
+from tttrader.coordinator import Coordinator
+from tttrader.database import Store
+from tttrader.models import OrderType, SpreadPosition, SpreadSide
 
 T0 = 1_800_000_450.0                     # half way into a 15-minute candle
 OFFSET = 3 * 3600                        # both fake brokers run at UTC+3
@@ -352,7 +352,7 @@ def test_new_settings_restart_the_band_on_the_new_candle(config, pair, legs):
 
 
 def test_every_position_is_MANUAL_and_says_so_after_a_restart(tmp_path):
-    from ibtrader.models import MANUAL
+    from tttrader.models import MANUAL
     position = SpreadPosition('P', 'BUY', 1.0, None, None, 1.0, 'MARKET',
                               100.0)
     assert position.source == MANUAL
@@ -367,7 +367,7 @@ def test_every_position_is_MANUAL_and_says_so_after_a_restart(tmp_path):
 
 @pytest.fixture
 def web(tmp_path):
-    from ibtrader.webapp import create_app
+    from tttrader.webapp import create_app
     paths = {name: str(tmp_path / name) for name in
              ('status.json', 'commands.jsonl', 'results.json', 'config.json',
               'trader.db')}

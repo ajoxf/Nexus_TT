@@ -326,5 +326,5 @@ in this program may trade on the data — and nothing in it can.
   shared with W3 and how to carry a W3 fix across.
 - `tests/test_no_order_path.py` fails the build if any module defines,
   imports or calls an order path, or imports the IB library outside
-  `ibtrader/ib_feed.py`.
+  `tttrader/ib_feed.py`.
 - `tests/fake_ib.py` stands in for IB Gateway / TWS.

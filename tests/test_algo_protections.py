@@ -12,8 +12,8 @@ exactly that for ten hours. Two protections, each with a control:
 
 import pytest
 
-from ibtrader import algo
-from ibtrader.algodesk import judge_filters, trend_drift
+from tttrader import algo
+from tttrader.algodesk import judge_filters, trend_drift
 
 from test_algo_signal import STATS, feed
 

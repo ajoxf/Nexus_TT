@@ -7,7 +7,7 @@ import random
 
 import pytest
 
-from ibtrader import risk
+from tttrader import risk
 
 DAY = 86400
 

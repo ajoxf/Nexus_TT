@@ -6,8 +6,8 @@ from datetime import datetime
 
 import pytest
 
-from ibtrader.coordinator import Coordinator
-from ibtrader.session import PairSession, globex_state
+from tttrader.coordinator import Coordinator
+from tttrader.session import PairSession, globex_state
 
 HOURS = '20261130:1700-20261201:1600;20261201:1700-20261202:1600'
 
@@ -26,7 +26,7 @@ def test_globex_week_and_its_daily_break(when, state):
 
 
 def _engine(config, pair, legs, at):
-    from ibtrader.models import OrderType
+    from tttrader.models import OrderType
     pair.order_type = OrderType.MARKET          # a click records now
     coordinator = Coordinator(config, legs, sleep=lambda s: None)
     coordinator.start()

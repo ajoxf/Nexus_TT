@@ -19,11 +19,11 @@ anybody could type.
 
 import pytest
 
-from ibtrader import sizing
-from ibtrader.book import Book
-from ibtrader.coordinator import Coordinator
-from ibtrader.models import LegFill, OrderSide, OrderType, SpreadPosition
-from ibtrader.models import SpreadSide
+from tttrader import sizing
+from tttrader.book import Book
+from tttrader.coordinator import Coordinator
+from tttrader.models import LegFill, OrderSide, OrderType, SpreadPosition
+from tttrader.models import SpreadSide
 
 
 def a_position(side, quantity, entry_spread=8.2351):

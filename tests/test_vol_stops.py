@@ -11,9 +11,9 @@ breach is still there. Every guard has its control.
 
 import pytest
 
-from ibtrader import algo, backtest
-from ibtrader.database import Store
-from ibtrader.models import SpreadPosition, SpreadSide
+from tttrader import algo, backtest
+from tttrader.database import Store
+from tttrader.models import SpreadPosition, SpreadSide
 
 from test_backtest import COST, LEVELS, PLAIN, ranging
 from test_tp_sl_size import engine, opened
@@ -306,7 +306,7 @@ def test_depth_confirmation_ships_on_and_the_replay_does_not_use_it():
 
 
 def test_the_touch_sizes_reach_the_market_data():
-    from ibtrader.spread import compute_spread
+    from tttrader.spread import compute_spread
 
     class P:
         key = 'k'

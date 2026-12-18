@@ -3,7 +3,7 @@ the recorded fills."""
 
 import pytest
 
-from ibtrader import analysis
+from tttrader import analysis
 
 
 def position(pid, closed_at, ta, tb, pnl=10.0, gross=12.0):
@@ -66,8 +66,8 @@ def test_a_fill_shared_by_two_trades_is_counted_once():
 import json
 import time
 
-from ibtrader.database import Store
-from ibtrader.webapp import create_app
+from tttrader.database import Store
+from tttrader.webapp import create_app
 
 
 def _app(tmp_path, settings):

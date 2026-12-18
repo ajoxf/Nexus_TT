@@ -32,8 +32,8 @@ import logging
 
 import pytest
 
-from ibtrader.coordinator import Coordinator
-from ibtrader.models import OrderState, SpreadSide
+from tttrader.coordinator import Coordinator
+from tttrader.models import OrderState, SpreadSide
 
 
 @pytest.fixture

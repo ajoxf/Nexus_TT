@@ -4,8 +4,8 @@ several times too wide."""
 
 import pytest
 
-from ibtrader import margin as margin_module
-from ibtrader.coordinator import Coordinator
+from tttrader import margin as margin_module
+from tttrader.coordinator import Coordinator
 
 
 def engine(config, pair, legs, margin):

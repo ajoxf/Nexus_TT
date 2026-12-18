@@ -9,9 +9,9 @@ import sqlite3
 
 import pytest
 
-from ibtrader import webapp as webapp_module
-from ibtrader.database import Store
-from ibtrader.webapp import create_app
+from tttrader import webapp as webapp_module
+from tttrader.database import Store
+from tttrader.webapp import create_app
 
 DAY = 86400
 

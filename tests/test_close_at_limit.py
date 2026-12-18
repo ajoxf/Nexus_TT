@@ -14,8 +14,8 @@ whole of the distinction, so most of this file is about it.
 
 import pytest
 
-from ibtrader.coordinator import Coordinator
-from ibtrader.models import SpreadSide
+from tttrader.coordinator import Coordinator
+from tttrader.models import SpreadSide
 
 
 @pytest.fixture
@@ -187,7 +187,7 @@ def test_an_AutoRouting_target_left_from_before_is_pulled(engine, pair):
     coordinator.close_at_limit(pair.key, 12.5)
     # As one would come back from before the upgrade: a target marked as
     # automation's, resting against the same position.
-    from ibtrader.models import OrderType
+    from tttrader.models import OrderType
     leftover = coordinator.book.add_order(
         pair, position.side.opposite, 13.0, position.quantity,
         order_type=OrderType.LIMIT, position_id=position.position_id,

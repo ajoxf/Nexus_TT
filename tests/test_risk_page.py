@@ -14,8 +14,8 @@ try:
 except ImportError as exc:                 # missing, or a blocked DLL
     pytest.skip(f'playwright unavailable: {exc}', allow_module_level=True)
 
-from ibtrader import risk                                   # noqa: E402
-from ibtrader.webapp import create_app                      # noqa: E402
+from tttrader import risk                                   # noqa: E402
+from tttrader.webapp import create_app                      # noqa: E402
 
 from tests.test_ui_browser import chromium_path             # noqa: E402
 
@@ -164,6 +164,6 @@ def test_the_limits_form_saves_through_settings(site, browser):
 def test_the_desk_links_to_the_risk_page_and_offers_vol_sizing():
     from pathlib import Path
     html = Path(__file__).resolve().parents[1].joinpath(
-        'ibtrader', 'templates', 'index.html').read_text(encoding='utf-8')
+        'tttrader', 'templates', 'index.html').read_text(encoding='utf-8')
     assert 'href="/risk"' in html
     assert '<option value="VOL">' in html

@@ -11,9 +11,9 @@ Nothing is ever sent: the trader places it in TT.
 
 import pytest
 
-from ibtrader.coordinator import Coordinator
-from ibtrader.database import Store
-from ibtrader.models import OrderState, OrderType, SpreadSide
+from tttrader.coordinator import Coordinator
+from tttrader.database import Store
+from tttrader.models import OrderState, OrderType, SpreadSide
 
 
 @pytest.fixture

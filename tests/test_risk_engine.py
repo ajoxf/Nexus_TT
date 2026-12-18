@@ -4,9 +4,9 @@ gate with a CONTROL that lets the same entry through."""
 
 import pytest
 
-from ibtrader import algo
-from ibtrader.coordinator import Coordinator
-from ibtrader.models import SpreadPosition
+from tttrader import algo
+from tttrader.coordinator import Coordinator
+from tttrader.models import SpreadPosition
 
 
 def _coordinator(config, legs, pair, sigma=2.0, margin=10.0):

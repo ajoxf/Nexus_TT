@@ -10,12 +10,12 @@ import time
 
 import pytest
 
-from ibtrader import config as cfg
-from ibtrader import edge, longtest
-from ibtrader.coordinator import Coordinator
-from ibtrader.legs import LocalLeg
-from ibtrader.simfeed import SimFeed
-from ibtrader.webapp import create_app
+from tttrader import config as cfg
+from tttrader import edge, longtest
+from tttrader.coordinator import Coordinator
+from tttrader.legs import LocalLeg
+from tttrader.simfeed import SimFeed
+from tttrader.webapp import create_app
 
 
 @pytest.fixture

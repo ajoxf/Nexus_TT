@@ -50,7 +50,7 @@ STATUS_STALE_SEC = 2.0
 
 def create_app(status_path='status.json', command_path='commands.jsonl',
                results_path='results.json', config_path='config.json',
-               db_path='ibtrader.db'):
+               db_path='tttrader.db'):
     app = Flask(__name__)
     # The TEMPLATE is compiled once and cached for the life of the
     # process unless this is on. A `git pull` therefore updated the CSS
@@ -2037,7 +2037,7 @@ def main():
     parser.add_argument('--status', default='status.json')
     parser.add_argument('--commands', default='commands.jsonl')
     parser.add_argument('--results', default='results.json')
-    parser.add_argument('--db', default='ibtrader.db')
+    parser.add_argument('--db', default='tttrader.db')
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8010)
     args = parser.parse_args()

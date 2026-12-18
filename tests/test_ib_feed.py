@@ -7,7 +7,7 @@ import time
 import pytest
 
 from fake_ib import FakeGateway, FakeIB, gateway_feed
-from ibtrader import ib_feed
+from tttrader import ib_feed
 
 GC, SI, CL, HO, OLD = 1001, 1002, 2001, 2002, 9999
 
@@ -290,9 +290,9 @@ def test_a_pacing_message_from_ibkr_waits_and_asks_again(gateway, feed):
 
 def test_the_coordinator_makes_a_spread_from_two_ibkr_legs(gateway, feed,
                                                           tmp_path):
-    from ibtrader.config import PairConfig, TraderConfig
-    from ibtrader.coordinator import Coordinator
-    from ibtrader.legs import LocalLeg
+    from tttrader.config import PairConfig, TraderConfig
+    from tttrader.coordinator import Coordinator
+    from tttrader.legs import LocalLeg
     pair = PairConfig(f'{GC}|{SI}', leg_a={'account': 'ibkr',
                                            'symbol': str(SI)},
                       leg_b={'account': 'ibkr', 'symbol': str(GC)},
@@ -315,9 +315,9 @@ def test_the_coordinator_makes_a_spread_from_two_ibkr_legs(gateway, feed,
 
 def test_a_refused_leg_is_said_on_the_ladder_in_ibkrs_words(gateway,
                                                            tmp_path):
-    from ibtrader.config import PairConfig, TraderConfig
-    from ibtrader.coordinator import Coordinator
-    from ibtrader.legs import LocalLeg
+    from tttrader.config import PairConfig, TraderConfig
+    from tttrader.coordinator import Coordinator
+    from tttrader.legs import LocalLeg
     gateway.refuse('NYMEX', 354)
     gateway.quote(CL, 71.4, 71.41)
     gateway.quote(HO, 2.28, 2.2801)
@@ -354,8 +354,8 @@ def test_the_fake_has_no_order_methods_to_reach_for():
 
 def _coordinator_with_lines(tmp_path, used, limit=100):
     from types import SimpleNamespace
-    from ibtrader.config import TraderConfig
-    from ibtrader.coordinator import Coordinator
+    from tttrader.config import TraderConfig
+    from tttrader.coordinator import Coordinator
     leg = SimpleNamespace(ping=lambda: True, line_count=lambda: (used, limit))
     config = TraderConfig()
     config.accounts = {'ibkr': object()}
@@ -380,8 +380,8 @@ def test_CONTROL_lines_well_under_the_limit_say_nothing(tmp_path):
 def test_test_finds_the_other_app_and_never_switches(gateway):
     """Nothing on the configured port: the other app's defaults are
     tried, and what answered is SAID - the setting is not changed."""
-    from ibtrader import diagnostics
-    from ibtrader.config import AccountConfig
+    from tttrader import diagnostics
+    from tttrader.config import AccountConfig
     account = AccountConfig('ibkr')
     import os
     os.environ['IB_APP'], os.environ['IB_PORT'] = 'TWS', ''
@@ -389,7 +389,7 @@ def test_test_finds_the_other_app_and_never_switches(gateway):
         checklist = diagnostics.Checklist()
 
         def open_feed(acct):
-            from ibtrader.legs import LocalLeg
+            from tttrader.legs import LocalLeg
             return LocalLeg(gateway_feed(gateway, port=acct.port))
         found = diagnostics.check_ibkr(checklist, 'ibkr', account, open_feed,
                                        probe=lambda h, p: p == 4001)
@@ -484,9 +484,9 @@ def test_the_band_is_warm_at_start_from_ibkr_history(gateway, tmp_path):
     IBKR's MIDPOINT bars of both legs, aligned on the bar's time and made
     into the spread candle by candle with the pair's beta. Live warm-up
     is still time WATCHED."""
-    from ibtrader.config import PairConfig, TraderConfig
-    from ibtrader.coordinator import Coordinator
-    from ibtrader.legs import LocalLeg
+    from tttrader.config import PairConfig, TraderConfig
+    from tttrader.coordinator import Coordinator
+    from tttrader.legs import LocalLeg
     step = 900
     now = (int(time.time()) // step) * step
     start = now - 60 * step
@@ -566,7 +566,7 @@ def test_listing_months_asks_liquidity_of_the_near_ones_only(gateway, feed):
     tickers has been reached" for most of them on a live Gateway, in a
     line limit the engine's prices share. The near months are asked;
     the rest are unmeasured (None, shown "—"), never 0."""
-    from ibtrader import ib_feed
+    from tttrader import ib_feed
     ids = [CL, HO, GC, SI] * 5                       # 20 asks
     before = len([c for c in gateway.calls if c[0] == 'reqMktData'])
     out = feed.liquidity(ids, wait=0.0)
@@ -576,7 +576,7 @@ def test_listing_months_asks_liquidity_of_the_near_ones_only(gateway, feed):
 
 
 def test_CONTROL_a_far_month_is_unmeasured_not_zero(gateway, feed):
-    from ibtrader import ib_feed
+    from tttrader import ib_feed
     many = list(range(900000, 900000 + ib_feed.LIQUIDITY_MONTHS + 3))
     out = feed.liquidity(many, wait=0.0)
     far = out[many[-1]]

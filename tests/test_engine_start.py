@@ -3,9 +3,9 @@ end-to-end harness does). On Windows the second pass landed after the
 report was read and overwrote "recovered 1" with "recovered 0" - the
 safety tests failed on the trading PC. Start happens once per engine."""
 
-from ibtrader.config import TraderConfig
-from ibtrader.coordinator import Coordinator
-from ibtrader.database import Store
+from tttrader.config import TraderConfig
+from tttrader.coordinator import Coordinator
+from tttrader.database import Store
 
 
 def _engine(tmp_path):

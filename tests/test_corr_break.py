@@ -7,8 +7,8 @@ import random
 
 import pytest
 
-from ibtrader import algo, algodesk, backtest, risk
-from ibtrader.coordinator import Coordinator
+from tttrader import algo, algodesk, backtest, risk
+from tttrader.coordinator import Coordinator
 
 DAY = 86400
 

@@ -3,7 +3,7 @@ reading and calculating; while it is on, the ladder is greyed and takes
 no NEW manual record (W3's "Algo or Manual, never both"). Closes still
 record. Each guard has its control."""
 
-from ibtrader import algo as algo_module
+from tttrader import algo as algo_module
 
 from test_algo_warmup import engine, give_history
 

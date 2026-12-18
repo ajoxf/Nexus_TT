@@ -11,7 +11,7 @@ import urllib.error
 
 import pytest
 
-from ibtrader import telegram as tg
+from tttrader import telegram as tg
 
 ME, STRANGER = 111, 999
 KEY = 'USOILZ6.c|UKOILZ26.p'
@@ -610,7 +610,7 @@ def test_the_daily_summary_is_sent_once_at_the_cutoff(bot):
 
 @pytest.fixture
 def web(tmp_path):
-    from ibtrader.webapp import create_app
+    from tttrader.webapp import create_app
     paths = {n: str(tmp_path / n) for n in ('status.json', 'commands.jsonl',
                                             'results.json', 'config.json',
                                             'db.sqlite')}
@@ -623,7 +623,7 @@ def web(tmp_path):
 
 
 def test_the_bot_passes_the_screen_lock_with_its_secret(web, monkeypatch):
-    from ibtrader import screenlock
+    from tttrader import screenlock
     # A machine with no PIN is never locked: give this one a PIN.
     monkeypatch.setenv(screenlock.PIN_ENV_KEY,
                        screenlock.hash_pin('1234', iterations=1))
@@ -1131,7 +1131,7 @@ def test_the_settings_list_has_the_exits_per_side(bot):
 def test_a_trade_exit_says_when_its_close_was_recorded():
     """The close's own clock: when it was recorded (exit_sent_at) and
     when it closed - nothing is sent, so there is no latency."""
-    from ibtrader import telegram as tg
+    from tttrader import telegram as tg
     record = {'position': {'side': 'BUY', 'opened_at': 1000.0,
                            'closed_at': 1062.25, 'exit_sent_at': 1060.0,
                            'entry_spread': -12.0, 'exit_spread': -10.0,
@@ -1151,7 +1151,7 @@ def test_a_maker_entry_keeps_the_z_its_signal_was_taken_at():
     """The Algo's maker entries reported 'Z-score -': the position
     arrives later, and the z was only kept for one booked on the spot."""
     import types
-    from ibtrader.algodesk import AlgoDesk
+    from tttrader.algodesk import AlgoDesk
     desk = AlgoDesk.__new__(AlgoDesk)
     run = types.SimpleNamespace(mine=set(), entry_z={}, pending_z=-1.52)
     desk._runs = {'K': run}
@@ -1163,7 +1163,7 @@ def test_a_webhook_on_the_bot_is_cleared_so_commands_are_read():
     """Live: alerts arrived, every command went unanswered. A webhook
     on the bot makes Telegram refuse getUpdates (409), while sending
     still works. The bot clears it and reads commands again."""
-    from ibtrader import telegram as tg
+    from tttrader import telegram as tg
 
     class Api:
         def __init__(self):
@@ -1190,7 +1190,7 @@ def test_a_webhook_on_the_bot_is_cleared_so_commands_are_read():
 
 
 def test_another_program_on_the_same_bot_is_named_in_the_log(caplog):
-    from ibtrader import telegram as tg
+    from tttrader import telegram as tg
 
     class Api:
         def call(self, method, **p):
@@ -1366,7 +1366,7 @@ def test_a_long_dashboard_goes_as_several_messages_not_none():
     Telegram refused it - the command answered nothing. Long text is
     split between blocks, each piece under the limit, buttons on the
     last. The control: a short message is one message."""
-    from ibtrader import telegram
+    from tttrader import telegram
     api = FakeAPI()
     bot = telegram.Bot(api, None, {1})
     block = '<b>PAIR</b>\n' + '\n'.join(f'<code>row {i}</code>'

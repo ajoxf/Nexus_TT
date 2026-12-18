@@ -3,7 +3,7 @@ as W3's ibkr_sim stood in for IBKR.
 
 `FakeGateway` is the "machine": the contracts it lists, the prices it
 streams, the exchanges it refuses, whether it is up. Its `factory()`
-hands `ibtrader.ib_feed.IBFeed` an object with the parts of
+hands `tttrader.ib_feed.IBFeed` an object with the parts of
 `ib_async.IB` the feed uses - connectAsync, reqContractDetailsAsync,
 reqMktData, cancelMktData, reqMarketDataType, reqHistoricalDataAsync,
 managedAccounts, client.serverVersion, errorEvent, disconnectedEvent.
@@ -325,7 +325,7 @@ class FakeIB:
 
 def gateway_feed(gateway, port=None, client_id=17, **kwargs):
     """An IBFeed wired to `gateway`, connected."""
-    from ibtrader.ib_feed import IBFeed
+    from tttrader.ib_feed import IBFeed
     account = SimpleNamespace(name='ibkr', app='GATEWAY',
                               host='127.0.0.1',
                               port=gateway.port if port is None else port,

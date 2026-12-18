@@ -3,7 +3,7 @@
 This repository started from `ajoxf/Stat_Arb_W3`, branch
 `claude/crypto-arbitrage-system-RN3Jr-c2Lx8` (W3's commit `fe765c8`), with
 its whole history, so a W3 fix can usually be carried across with
-`git cherry-pick`. W3's package is named after its old exchange; here it is `ibtrader/`,
+`git cherry-pick`. W3's package is named after its old exchange; here it is `tttrader/`,
 and W3's exchange-named stylesheet is `static/desk.css`.
 
 **Never push to Stat_Arb_W3** from here.
