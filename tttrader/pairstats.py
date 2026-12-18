@@ -2,7 +2,7 @@
 
 Everything here is a STATISTICAL SCREEN ON PAST PRICES - it says how two
 contracts have moved together, not how they will. It is pure (bars in,
-numbers out), so it is tested without IBKR.
+numbers out), so it is tested without TT.
 
 - `align`: two legs' bars on their common timestamps (never forward-
   filled: a bar one leg did not trade is not a price).

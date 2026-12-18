@@ -7,7 +7,7 @@
  * too. The strip on the top bar counts down to each, coloured by how
  * close it is; "Sessions" opens a 24-hour timeline; ten minutes before
  * each event a chime and a pop-up say so. A PAIR's own hours - the
- * overlap of both legs' IBKR trading hours - are on its ladder.
+ * overlap of both legs' TT trading hours - are on its ladder.
  *
  * DISPLAY ONLY. Nothing here reads the engine or sends anything. The
  * hours are each exchange's own, in its own city's time zone, so a
@@ -322,7 +322,7 @@
         ' minutes before each open, before New York’s 16:00 close, and ' +
         'before Globex’s daily break and reopen (16:00 / 17:00 CT). ' +
         'Exchange holidays are not known here: each pair’s own hours ' +
-        'come from IBKR and are on its ladder.</div>';
+        'come from TT and are on its ladder.</div>';
   }
 
   function tick() {

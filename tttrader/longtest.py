@@ -1,4 +1,4 @@
-"""THE LONG BACKTEST: a pair's Algo over ~2 years of IBKR history.
+"""THE LONG BACKTEST: a pair's Algo over ~2 years of TT history.
 
 The Algo window's backtest reads up to 30 days of ONE pair of contracts.
 That is too few trades to judge anything. This chains the contract months
@@ -16,8 +16,8 @@ the pair would have held (`chain.py`) and replays the Algo in each:
   (reports/history_cache) and a second run reads them from there.
 
 What it cannot see, besides the replay's own caveats: the bid-ask of two
-years ago (today's is used), and the months IBKR no longer keeps (about
-two years). A month IBKR keeps only TRADES for is read from them, and the
+years ago (today's is used), and the months TT no longer keeps (about
+two years). A month TT keeps only TRADES for is read from them, and the
 result says which.
 
 Sends nothing. It reads prices through the legs, and nothing else.
@@ -145,7 +145,7 @@ def run(coordinator, pair, months=24, store=None, progress=None,
         if lister is None or not info.get('symbol'):
             return {'ok': False, 'reason': f'leg {name.upper()}: this price '
                                            f'source lists no expired months'}
-        say(f'  listing every {info.get("local_symbol") or raw} month IBKR '
+        say(f'  listing every {info.get("local_symbol") or raw} month TT '
             f'keeps, expired ones included...')
         rows, why = lister(info['symbol'], info.get('exchange'),
                            info.get('trading_class'))
@@ -214,7 +214,7 @@ def run(coordinator, pair, months=24, store=None, progress=None,
         'own bars; a trade on at a roll is closed there (ROLL)']
     trades_only = sorted(m for m, s in sources.items() if s == 'TRADES')
     if trades_only:
-        caveats.append('IBKR keeps only TRADES (last trade, not the mid) '
+        caveats.append('TT keeps only TRADES (last trade, not the mid) '
                        'for ' + ', '.join(trades_only))
     return {'ok': True, 'trades': trades, 'segments': out_segs,
             'window': {'from': segs[0]['from'], 'to': segs[-1]['to'],

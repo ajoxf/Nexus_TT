@@ -1,7 +1,7 @@
 {
   "accounts": {
-    "ibkr": {
-      "exchange": "IBKR"
+    "tt": {
+      "exchange": "TT"
     }
   },
   "pairs": {},

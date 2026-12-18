@@ -1,7 +1,7 @@
 """Find pairs: a STATISTICAL SCREEN ON PAST PRICES, not a promise.
 
-Input: a basket of contracts already picked from IBKR (GC, SI, HG, PL;
-or CL, BZ, HO, RB). For every two of them, from IBKR's history - paced,
+Input: a basket of contracts already picked from TT (GC, SI, HG, PL;
+or CL, BZ, HO, RB). For every two of them, from TT's history - paced,
 and cached on disk so a second run is quick - it works out the
 correlation, beta, Engle-Granger p-value, half-life, one sigma of the
 spread in money at the nearest whole-contract ratio, and how many round

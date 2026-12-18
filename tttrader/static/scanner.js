@@ -1,5 +1,5 @@
 /* THE SPREAD SCANNER window: every spread in the catalogue, read from
- * IBKR on the engine's schedule, scored and ranked (`scanner.py`).
+ * TT on the engine's schedule, scored and ranked (`scanner.py`).
  *
  * A screen on past daily closes, not a signal: nothing is built or
  * recorded from here. "Build pair" opens the picker with both legs, and
@@ -206,7 +206,7 @@
     var rules = result.rules || {};
     out += '<div class="note">As of the last daily close; scanned ' +
       when(result.at) + (body.next_at ? ' · next ' + when(body.next_at)
-        : '') + ' · ' + result.asked + ' request(s) to IBKR. ' +
+        : '') + ' · ' + result.asked + ' request(s) to TT. ' +
       '<b>STRETCHED</b>: |z| ≥ ' + rules.entry_z + ', and the replay ' +
       'made money over at least ' + rules.min_trades + ' trades with one ' +
       'day’s move worth at least ' + rules.min_multiple + 'x the ' +

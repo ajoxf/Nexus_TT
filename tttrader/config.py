@@ -132,7 +132,7 @@ _STALE_POLL_SAID = False
 
 DEFAULT_SETTINGS = {
     # --- the loop -----------------------------------------------------
-    # 0.1: a price IBKR sends is on the ladder within ~0.1-0.25 s. Held
+    # 0.1: a price TT sends is on the ladder within ~0.1-0.25 s. Held
     # steady with four pairs at ~20% of one core; 0.3 (W3's) read as slow
     # against TT.
     'POLL_INTERVAL_SEC': 0.1,
@@ -145,7 +145,7 @@ DEFAULT_SETTINGS = {
     #: How often the coordinator retries an account whose leg runner
     #: is not answering. A terminal started late joins by itself.
     'LEG_RETRY_SEC': 5.0,
-    # --- futures (NEXUS IB) ---------------------------------------------
+    # --- futures (NEXUS TT) ---------------------------------------------
     #: Warn this many days before a leg's last trade date - the Algo
     #: window's expiry turns red and its title says EXPIRES, so open
     #: positions are managed in time. A roll is never silent: it is a new
@@ -157,7 +157,7 @@ DEFAULT_SETTINGS = {
     #: A margin figure older than this many days says "last checked N
     #: days ago" beside it: Orient's margins change.
     'MARGIN_STALE_DAYS': 30,
-    #: IBKR streams a limited number of market-data lines at once (100
+    #: TT streams a limited number of market-data lines at once (100
     #: on most accounts). Said on the screen before the limit is reached.
     'ACCOUNT_INFO_CACHE_SEC': 5.0,     # an IPC round trip; do not poll it
 
@@ -390,13 +390,13 @@ DEFAULT_SETTINGS = {
     #: over, and how often they are read again (seconds).
     'RISK_DAYS': 60,
     'RISK_REFRESH_SEC': 3600.0,
-    # The Algo window's History: months of REAL contracts read back (IBKR
+    # The Algo window's History: months of REAL contracts read back (TT
     # keeps expired futures about two years), where their daily bars are
-    # kept on disk, and the pause between History's requests to IBKR so
+    # kept on disk, and the pause between History's requests to TT so
     # it never crowds out the Algo's own candles.
     'HISTORY_MONTHS': 24,
     #: The spread SCANNER (`scanner.py`): every spread in the catalogue,
-    #: read from IBKR every this many hours in the background (0 = off),
+    #: read from TT every this many hours in the background (0 = off),
     #: the first scan this long after the start. Results kept in
     #: SCAN_DIR; only these product groups are scanned.
     'SCAN_EVERY_HOURS': 4.0,
@@ -523,10 +523,17 @@ class AccountConfig:
         here, only that one is there."""
         return bool(os.environ.get('TT_APP_KEY', '').strip())
 
+    @property
+    def tt_account(self):
+        """The TT account the bridge trades (TT_ACCOUNT), as TT names
+        it; None until it is set."""
+        return os.environ.get('TT_ACCOUNT', '').strip() or None
+
     def describe(self):
         return {'exchange': self.exchange, 'host': self.host,
                 'port': self.port, 'environment': self.environment,
-                'paper': self.paper, 'has_api_key': self.has_api_key}
+                'tt_account': self.tt_account, 'paper': self.paper,
+                'has_api_key': self.has_api_key}
 
     def to_dict(self):
         return {'exchange': self.exchange}
@@ -752,7 +759,7 @@ class PairConfig:
         self.roll_warn_days = _blank_to_none(roll_warn_days)
         #: The pair this one was ROLLED into (it is off from then on).
         self.rolled_to = rolled_to or None
-        #: The contract specs per leg, read from IBKR by the coordinator.
+        #: The contract specs per leg, read from TT by the coordinator.
         self.meta_a = {}
         self.meta_b = {}
 
@@ -873,7 +880,7 @@ class PairConfig:
         same types nothing at all.
         """
         merged = dict(settings or {})
-        # IBKR: the commission this account's VIP tier really charges on
+        # TT: the commission this account's VIP tier really charges on
         # these two instruments (set by the coordinator from
         # /account/trade-fee). Over the desk default, under anything the
         # trader typed for this ladder.
@@ -1216,11 +1223,11 @@ def save_raw(path, raw, allow_shrink=False):
 
 def engine_hold_reasons(raw):
     """Why the launcher will not run the ENGINE on this config, one line
-    per problem in words, or []. IBKR needs no key, so the only clash is
+    per problem in words, or []. TT needs no key, so the only clash is
     a config with no price source at all."""
     problems = []
     if not (raw.get('accounts') or {}):
-        problems.append('no price source — add IBKR on the Exchanges page')
+        problems.append('no price source — add TT on the Exchanges page')
     return problems
 
 # --- secrets ------------------------------------------------------------

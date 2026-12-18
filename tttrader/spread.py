@@ -68,7 +68,7 @@ def compute_spread(pair, tick_a, tick_b, hedge_ratio=1.0, clock=time_mod.time):
         'leg_b_visible': tick_b.get('visible'),
         'leg_a_width': ask_a - bid_a,
         'leg_b_width': ask_b - bid_b,
-        # The contracts showing at each touch (IBKR's bidSize / askSize),
+        # The contracts showing at each touch (TT's bidSize / askSize),
         # or None where the feed does not publish them. A stop reads the
         # two it would close into: is there size behind the breach, or
         # is it one thin quote?

@@ -33,7 +33,7 @@ def test_each_trade_says_maker_or_taker_per_leg_and_ibkrs_fees():
     p2, p1 = journal
     assert p1['fills'] == {'entry_a': 'M', 'entry_b': 'T',
                            'exit_a': 'M', 'exit_b': 'M+T'}
-    assert p1['fee'] == 2.25 and p1['fees_source'] == 'IBKR'
+    assert p1['fee'] == 2.25 and p1['fees_source'] == 'TT'
     assert p1['maker_fees'] == 0.75 and p1['taker_fees'] == 1.5
     assert (p1['maker_fills'], p1['taker_fills']) == (3, 2)
     assert p2['fee'] == -0.05 and p2['fills']['entry_b'] is None
@@ -156,7 +156,7 @@ def test_an_old_fill_with_a_reused_ticket_is_not_charged_to_a_new_trade():
 
 
 def test_net_pnl_is_worked_out_on_the_fees_ibkr_charged():
-    """Gross 30 (the spread's move x the size), IBKR charged 1.20: net
+    """Gross 30 (the spread's move x the size), TT charged 1.20: net
     28.80 - not the desk's own estimate of 26.00."""
     trade = dict(position('P1', 1000, 11, 12, pnl=26.0),
                  entry_spread=10.0, exit_spread=13.0, spread_units=10.0)
@@ -166,7 +166,7 @@ def test_net_pnl_is_worked_out_on_the_fees_ibkr_charged():
              fill('d4', 12, 'close', 'taker', -0.50)]
     [row] = analysis.with_ibkr_fees([trade], fills)
     assert row['realized_pnl'] == pytest.approx(28.8)
-    assert row['desk_pnl'] == 26.0 and row['fees_from'] == 'IBKR'
+    assert row['desk_pnl'] == 26.0 and row['fees_from'] == 'TT'
     assert trade['realized_pnl'] == 26.0              # the record untouched
     # The journal then reads the same fees two ways, and they agree.
     journal = analysis.journal([row])
@@ -178,7 +178,7 @@ def test_net_pnl_is_worked_out_on_the_fees_ibkr_charged():
 def test_a_trade_missing_a_legs_fills_keeps_the_desks_estimate():
     trade = dict(position('P1', 1000, 11, 12, pnl=26.0),
                  entry_spread=10.0, exit_spread=13.0, spread_units=10.0)
-    # Leg B's close is not in the journal: IBKR's fees are not all known.
+    # Leg B's close is not in the journal: TT's fees are not all known.
     fills = [fill('d1', 11, 'open', 'maker', -0.20),
              fill('d2', 12, 'open', 'maker', -0.20),
              fill('d3', 11, 'close', 'maker', -0.30)]
@@ -203,7 +203,7 @@ def test_each_trades_fees_break_down_by_leg_and_end():
     assert journal[0]['fee'] == 2.9
 
 
-# -- IBKR's own ledger: the fees, and the account's balance -------------------
+# -- TT's own ledger: the fees, and the account's balance -------------------
 
 def test_each_trade_is_checked_against_ibkrs_ledger_and_carries_the_balance():
     positions = [position('P1', 1000, 11, 12), position('P2', 2000, 21, 22)]
@@ -261,7 +261,7 @@ def test_each_fill_is_worked_through_contracts_size_price():
 
 
 def test_one_bill_for_an_orders_many_fills_is_matched_by_the_order():
-    """IBKR wrote ONE bill for an order filled in three pieces: matched by
+    """TT wrote ONE bill for an order filled in three pieces: matched by
     the order, the ledger's fee is the fills' fee - not a third of it."""
     positions = [position('P1', 1000, 11, 12)]
     journal = [{'position_id': 'P1', 'fees': 1.0}]
@@ -307,7 +307,7 @@ def _ledger_case():
                  ('BTC', 'o1', -0.20, 3499.80), ('ETH', 'o2', -0.20, 3499.60),
                  ('BTC', 'o3', -0.52, 3514.08), ('ETH', 'o4', -0.30,
                                                  3528.78)))]
-    # A manual click in the IBKR app: in the ledger, in no trade.
+    # A manual click in the TT app: in the ledger, in no trade.
     bills.append({'account': 'main', 'bill_id': 'b9', 'ts_ms': 950,
                   'type': '2', 'inst_id': 'SOL', 'ord_id': 'm1',
                   'trade_id': '', 'fee': -0.05, 'bal': 3528.73,
@@ -376,13 +376,13 @@ def test_the_gap_between_a_trades_balance_and_ibkr_now_is_explained():
 def test_a_ledger_read_short_of_an_orders_bills_does_not_replace_the_fills():
     trade, fills, bills = _ledger_case()
     # The ledger copy lost o3's bill: it would say 0.70 where the fills
-    # say 1.20 - below what the fills prove IBKR charged.
+    # say 1.20 - below what the fills prove TT charged.
     bills = [b for b in bills if b['ord_id'] != 'o3']
     [row] = analysis.with_ibkr_fees([trade], fills, bills)
     assert row['fees_from'] != 'broker ledger'
     journal = analysis.journal([row])
     analysis.attach_fills(journal, [row], fills, bills)
-    assert journal[0]['fees_source'] == 'IBKR'
+    assert journal[0]['fees_source'] == 'TT'
     assert journal[0]['fee'] == 1.2
     [short] = journal[0]['ledger_short']
     assert short['order_id'] == 'o3' and short['bills'] == 0
@@ -411,7 +411,7 @@ def test_ibkr_exit_is_each_legs_own_fills_their_pnl_and_fees():
     # Leg A long 2 from 101 to 105: +8; leg B short 3 from 50 to 49: +3.
     assert got['gross'] == 11.0 and got['fees'] == pytest.approx(0.75)
     assert got['net'] == pytest.approx(10.25)
-    assert got['ibkr_booked'] == 5.0         # IBKR's own, as it booked it
+    assert got['ibkr_booked'] == 5.0         # TT's own, as it booked it
     assert (got['maker'], got['taker']) == (4, 1)
     # Half of leg B's close not on record yet: not complete.
     fills['leg_b'][1] = dict(fills['leg_b'][1], volume=1.5)
@@ -460,9 +460,9 @@ def test_the_position_endpoint_carries_ibkrs_fills_for_the_exit_message(
 
 def test_a_second_trades_take_profit_is_its_own_not_ibkrs_average():
     """Two shorts on: the first at 110, the add at 120. The add's
-    take-profit closes ITS size at 112 - +8 a contract for it. IBKR holds
+    take-profit closes ITS size at 112 - +8 a contract for it. TT holds
     one short averaged at 115 and books the close against that: +3. The
-    exit is the trade's own +8; IBKR's figure is kept beside it."""
+    exit is the trade's own +8; TT's figure is kept beside it."""
     position = {'leg_a': {'volume': 1, 'contract_size': 1.0},
                 'leg_b': {'volume': 1, 'contract_size': 1.0}}
     leg = [{'entry': 'open', 'volume': 1, 'price': 120, 'fee': 0,

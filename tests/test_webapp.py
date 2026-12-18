@@ -66,7 +66,7 @@ def test_a_dead_coordinator_is_never_mistaken_for_a_quiet_market(client,
                                                                   paths):
     """That confusion is what gets orders clicked into a screen with
     nothing behind it."""
-    cfg.save_raw(paths['config'], {'accounts': {'ibkr': {'exchange': 'IBKR'}},
+    cfg.save_raw(paths['config'], {'accounts': {'tt': {'exchange': 'TT'}},
                                    'pairs': {}})
     body = client.get('/api/status').get_json()
     assert body['engine'] == 'down'
@@ -82,7 +82,7 @@ def test_a_command_is_refused_while_the_engine_is_down(client, paths):
     """Refuse rather than queue: a command written while nothing is
     running would be executed by whatever starts next, at prices from
     another hour."""
-    cfg.save_raw(paths['config'], {'accounts': {'ibkr': {'exchange': 'IBKR'}},
+    cfg.save_raw(paths['config'], {'accounts': {'tt': {'exchange': 'TT'}},
                                    'pairs': {}})
     response = client.post('/api/command',
                            json={'kind': 'click',
@@ -95,14 +95,14 @@ def test_a_command_is_refused_while_the_engine_is_down(client, paths):
 
 def test_with_no_price_source_the_engine_is_said_to_be_WAITING(client,
                                                                paths):
-    """A config with no IBKR connection holds the engine: the screen
+    """A config with no TT connection holds the engine: the screen
     says it is waiting, and where to fix it - not merely "down". A
     command is still refused, in those words."""
     cfg.save_raw(paths['config'], {'accounts': {}, 'pairs': {}})
     body = client.get('/api/status').get_json()
     assert body['engine'] == 'down'
     assert body['engine_held'] == [
-        'no price source — add IBKR on the Exchanges page']
+        'no price source — add TT on the Exchanges page']
     assert 'Exchanges' in body['engine_note']
     response = client.post('/api/command',
                            json={'kind': 'click',
@@ -322,8 +322,8 @@ def test_market_mode_changes_the_click_columns():
 def test_an_account_still_carrying_a_pair_cannot_be_deleted(client, paths):
     wired = client
     cfg.save_raw(paths['config'], {
-        'accounts': {'spot': {'exchange': 'ibkr', 'demo': True},
-                     'fut': {'exchange': 'ibkr', 'demo': True}},
+        'accounts': {'spot': {'exchange': 'TT'},
+                     'fut': {'exchange': 'TT'}},
         'pairs': {'A|B': {'leg_a': {'account': 'spot', 'symbol': 'X'},
                           'leg_b': {'account': 'fut', 'symbol': 'Y'}}}})
 

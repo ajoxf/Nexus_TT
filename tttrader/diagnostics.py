@@ -2,8 +2,8 @@
 
 Two questions, in the order an operator actually asks them:
 
-- **Test** — does IBKR answer? Which app (IB Gateway or TWS), its
-  server version, live or paper, the market-data farms (`check_ibkr`).
+- **Test** — does the Nexus TT bridge answer, on which TT environment
+  and account, and is there an app key in `.env` (`check_tt`).
 - **Diagnose** — everything, including whether the two legs fit each
   other: symbols that exist and are priced, contract sizes the hedge
   arithmetic can use, volumes that can carry the configured clip, a
@@ -14,7 +14,7 @@ Every check carries a FIX: the step that makes it pass. A checklist
 that only says FAIL is a checklist that sends the operator to a forum.
 
 Pure functions over the reports the legs hand back, so the whole thing
-is testable without IBKR.
+is testable without TT.
 """
 
 import time
@@ -24,7 +24,7 @@ from . import hedgeratio, sizing
 PASS, WARN, FAIL, INFO = 'PASS', 'WARN', 'FAIL', 'INFO'
 _RANK = {PASS: 0, INFO: 0, WARN: 1, FAIL: 2}
 
-#: Dollars and the dollar stablecoins IBKR quotes in: one money here.
+#: Dollars and the dollar stablecoins TT quotes in: one money here.
 USD_LIKE = {'USD', 'USDT', 'USDC'}
 
 
@@ -74,15 +74,15 @@ def check_symbol(checklist, scope, report, role=None):
                   report.get('description') or report['symbol'])
 
     if not report.get('visible'):
-        checklist.add(scope, f'{label} listed on IBKR', WARN,
-                      'hidden — an instrument IBKR is not quoting '
+        checklist.add(scope, f'{label} listed on TT', WARN,
+                      'hidden — an instrument TT is not quoting '
                       'answers with the last price it happened to have, '
                       'for as long as it stays hidden. The chart moves; '
                       'the API does not; the spread reads STALE while the '
                       'market runs. It is selected automatically on every '
                       'read now, but a feed that keeps dropping it is '
                       'worth fixing at the source',
-                      ['Check it is still listed on IBKR, and keep '
+                      ['Check it is still listed on TT, and keep '
                        'it there'])
 
     levels = report.get('depth_levels')
@@ -97,7 +97,7 @@ def check_symbol(checklist, scope, report, role=None):
                       'no book beyond the touch. The ladder leaves its size '
                       'columns empty rather than inventing a number from '
                       'one leg',
-                      ['Check the order book on the instrument\'s IBKR '
+                      ['Check the order book on the instrument\'s TT '
                        'trading page. What you see there is what this can '
                        'use'])
 
@@ -109,13 +109,13 @@ def check_symbol(checklist, scope, report, role=None):
                       'no bid/ask — nothing can be priced or sized on this '
                       'leg',
                       ['Check the market is open',
-                       'Check the instrument is still listed on IBKR'])
+                       'Check the instrument is still listed on TT'])
 
     if not report.get('contract_size'):
         checklist.add(scope, f'{label} contract size', FAIL,
-                      'IBKR did not report one, and the hedge arithmetic '
+                      'TT did not report one, and the hedge arithmetic '
                       'cannot be done without it',
-                      ['Check the instrument\'s specification on IBKR'])
+                      ['Check the instrument\'s specification on TT'])
     else:
         checklist.add(scope, f'{label} contract size', PASS,
                       f"{report['contract_size']} per lot, minimum "
@@ -146,22 +146,22 @@ def check_symbol(checklist, scope, report, role=None):
         else:
             checklist.add(
                 scope, f'{label} money', FAIL,
-                f'IBKR prices one tick of this symbol at {tick_value:g} per '
+                f'TT prices one tick of this symbol at {tick_value:g} per '
                 f'lot, which is {implied:,.4f} per lot of price movement — '
                 f'not the {contract:g} contract size every figure on this '
                 f'ladder is computed from. P&L, break-even and the '
                 f'take-profit would all read {ratio:,.3f}x the truth. The '
                 f'usual cause is a symbol whose profit currency '
                 f'({report.get("currency") or "unknown"}) is not the '
-                f'account currency: IBKR converts, this does not',
+                f'account currency: TT converts, this does not',
                 ['Check the symbol specification: contract size, tick '
                  'size and tick value',
                  'If the profit currency is not the account currency, this '
                  'pair is not safe to size here until that is handled'])
     elif contract and not tick_value:
         checklist.add(scope, f'{label} money', INFO,
-                      'IBKR reported no tick value, so the contract size '
-                      'cannot be cross-checked against what IBKR '
+                      'TT reported no tick value, so the contract size '
+                      'cannot be cross-checked against what TT '
                       'actually computes profit from')
 
     if report.get('trade_allowed') is False:
@@ -219,7 +219,7 @@ def check_pair(checklist, pair, report_a, report_b,
                       f'{pair.symbol_a}/{pair.symbol_b}. A beta left behind '
                       f'by another instrument defines a spread that does '
                       f'not exist',
-                      [f'Open the pair, press "Read both legs from IBKR" and '
+                      [f'Open the pair, press "Read both legs from TT" and '
                        f'take the suggested beta'
                        + (f' ({suggested:g})' if suggested else ''),
                        why])
@@ -238,7 +238,7 @@ def check_pair(checklist, pair, report_a, report_b,
                           f'{spread:,.2f} is not a difference between '
                           f'{price_a:,.4f} and {price_b:,.4f} — with this '
                           f'beta the "spread" is really one leg\'s own price',
-                          [f'Open the pair, press "Read both legs from IBKR" '
+                          [f'Open the pair, press "Read both legs from TT" '
                            f'and Save to take the suggested beta'
                            + (f' ({suggested_now:g})' if suggested_now
                               else ''),
@@ -269,26 +269,26 @@ def check_pair(checklist, pair, report_a, report_b,
         account = (account_currency or '').upper()
         if (account and account != currency_a
                 and {account, currency_a} <= USD_LIKE):
-            # IBKR states every account's equity in USD; legs in USDT or
+            # TT states every account's equity in USD; legs in USDT or
             # USDC are the same money to within the peg. Not a warning.
             checklist.add(scope, 'Currency', PASS,
-                          f'both legs priced in {currency_a}; IBKR shows '
+                          f'both legs priced in {currency_a}; TT shows '
                           f'your equity in {account} (1 {currency_a} is '
                           f'about 1 {account})')
         elif account and account != currency_a:
             checklist.add(scope, 'Currency', WARN,
                           f'both legs are priced in {currency_a}, but the '
-                          f'account is in {account}. IBKR converts on the '
+                          f'account is in {account}. TT converts on the '
                           f'way to your balance; the figures on this '
                           f'ladder are in {currency_a} and are NOT '
                           f'converted',
                           ['Read the ladder\'s money figures as '
-                           f'{currency_a}, and IBKR\'s as {account}'])
+                           f'{currency_a}, and TT\'s as {account}'])
         else:
             checklist.add(scope, 'Currency', PASS,
                           f'both legs priced in {currency_a}')
 
-    # Leverage is set PER INSTRUMENT on IBKR. Two different numbers on
+    # Leverage is set PER INSTRUMENT on TT. Two different numbers on
     # the two legs of one hedge make each leg tie up a different share
     # of margin - and the take-profit and stop, being a % of that
     # margin, sit somewhere neither leg's leverage alone would put them.
@@ -297,10 +297,10 @@ def check_pair(checklist, pair, report_a, report_b,
         if abs(float(lev_a) - float(lev_b)) > 1e-9:
             checklist.add(scope, 'Leverage', WARN,
                           f'{pair.symbol_a} is at {float(lev_a):g}x and '
-                          f'{pair.symbol_b} at {float(lev_b):g}x on IBKR. '
+                          f'{pair.symbol_b} at {float(lev_b):g}x on TT. '
                           f'One hedge, two leverages: the margin, and the '
                           f'TP and stop sized from it, are a mix of both',
-                          [f'On IBKR set both to the same leverage (Cross): '
+                          [f'On TT set both to the same leverage (Cross): '
                            f'open each instrument\'s trading page and '
                            f'click the leverage figure',
                            'The desk reads the new value within 5 minutes'])
@@ -329,10 +329,10 @@ def check_pair(checklist, pair, report_a, report_b,
             checklist.add(
                 scope, f'Leg {role} contract size', WARN,
                 f'{symbol} is set to {float(override):g} per lot by hand, '
-                f'but IBKR reports {theirs:g}. Every money figure on this '
+                f'but TT reports {theirs:g}. Every money figure on this '
                 f'ladder — P&L, break-even, the take-profit — is computed '
                 f'from the {float(override):g}',
-                ['Clear the Contract override on the ladder to use IBKR\'s',
+                ['Clear the Contract override on the ladder to use TT\'s',
                  'If the broker really is wrong, check the symbol spec '
                  'sheet and leave it set'])
 
@@ -370,131 +370,77 @@ def _mid(report):
     return ((bid + ask) / 2.0) if (bid and ask) else None
 
 
-# -- IBKR --------------------------------------------------------------------
-
-#: IBKR's own codes for a key that is wrong, and what to do about each.
-IBKR_KEY_FIXES = {
-    '50101': ['This key is for the OTHER environment: a demo-trading key '
-              'only works with Demo on, a live key only with it off',
-              'Flip Demo / Live on this row, or create the key in the '
-              'other environment on IBKR'],
-    '50102': ['The request timestamp was refused - this PC\'s clock is '
-              'off. Turn on automatic time sync in the system settings'],
-    '50103': ['The API key is missing - paste it into this row'],
-    '50105': ['The passphrase is wrong - it is the one you typed when '
-              'creating THIS API key on IBKR, not your login password'],
-    '50110': ['IBKR refused this PC\'s IP address - add it to the key\'s IP '
-              'whitelist on IBKR, or create a key without one'],
-    '50111': ['IBKR does not know this API key - check it was pasted whole, '
-              'and that it was not deleted on IBKR'],
-    '50113': ['The signature did not match - the SECRET KEY is wrong. '
-              'Paste it again (it is shown only once, when the key is '
-              'created; if it is lost, create a new key)'],
-}
-
-ACCT_LEVELS = {'1': 'Spot mode', '2': 'Futures mode (spot and futures)',
-               '3': 'Multi-currency margin', '4': 'Portfolio margin'}
+# -- TT ---------------------------------------------------------------------
 
 
-def check_ibkr(checklist, name, account, open_feed, probe=None):
-    """TEST: what answered on the configured port - which app, its
-    server version, live or paper, the market-data farms - in IBKR's
-    own words. Nothing there: try the OTHER app's default ports and SAY
-    what answered ("found IB Gateway on 4001 - use it?"). It never
-    switches by itself. Returns that suggestion, or None.
-
-    `probe(host, port)` -> True when something accepts a connection
-    there (the tests pass one; the default opens a plain socket)."""
-    probe = probe or _port_open
+def check_tt(checklist, name, account, open_feed):
+    """TEST: did the Nexus TT bridge answer, on which TT environment and
+    account, and is TT itself up behind it - in the bridge's (TT's) own
+    words. The app key is never read here: only whether `.env` has one.
+    """
     scope = f'{name}'
     if getattr(account, 'is_sim', False):
         checklist.add(scope, 'source', INFO,
-                      'this is the SIMULATOR - prices are made up, for the '
-                      'demo only')
+                      'this is the SIMULATOR - prices and fills are made '
+                      'up, for the demo only')
         return None
+    where = f'{account.host}:{account.port}'
+    if not account.has_api_key:
+        checklist.add(scope, 'app key', FAIL,
+                      'no TT app key in .env (TT_APP_KEY) - the bridge '
+                      'cannot log in to TT without one',
+                      fix=['in TT Setup, create an application key for the '
+                           'TT .NET SDK (client side)',
+                           'put it in .env as TT_APP_KEY=... on this PC - '
+                           'never in config.json, never in a chat'])
+    else:
+        checklist.add(scope, 'app key', PASS,
+                      'a TT app key is in .env (its value is never shown)')
     leg = None
+    info, conn = None, {}
     try:
         leg = open_feed(account)
         alive = bool(leg.ping())
-        info = leg.account_info() or {}
+        broker = getattr(leg, 'broker', None)
+        reader = getattr(broker, 'connection_info', None)
+        conn = (reader() if callable(reader) else {}) or {}
+        info = leg.account_info() if alive else None
     except Exception as e:                       # a refused connect
-        alive, info = False, {'error': str(e)}
+        alive, conn = False, {'text': str(e)}
     finally:
         if leg is not None:
             try:
                 leg.close()
             except Exception:
                 pass
-    where = f'{account.host}:{account.port}'
     if not alive:
-        checklist.add(scope, 'connection', FAIL,
-                      f'nothing answered on {where} as '
-                      f'{"IB Gateway" if account.app == "GATEWAY" else "TWS"}'
-                      + (f' — {info.get("error")}' if info.get('error')
+        checklist.add(scope, 'bridge', FAIL,
+                      f'the Nexus TT bridge did not answer on {where}'
+                      + (f' — {conn.get("text")}' if conn.get('text')
                          else ''),
-                      fix=['start IB Gateway (or TWS) and log in',
-                           'Configure > Settings > API > Settings: tick '
-                           '"Enable ActiveX and Socket Clients"',
-                           f'check the socket port there is {account.port}',
-                           'add 127.0.0.1 to Trusted IPs'])
-        found = None
-        for app_name, ports in account.PORTS.items():
-            for kind, port in zip(('live', 'paper'), ports):
-                if port == account.port:
-                    continue
-                try:
-                    answered = probe(account.host, port)
-                except Exception:
-                    answered = False
-                if answered:
-                    label = 'IB Gateway' if app_name == 'GATEWAY' else 'TWS'
-                    found = {'app': app_name, 'port': port, 'kind': kind,
-                             'text': f'found {label} on {port} ({kind}) — '
-                                     f'use it?'}
-                    break
-            if found:
-                break
-        if found:
-            checklist.add(scope, 'found elsewhere', INFO, found['text'],
-                          fix=['press "Use it" to save that app and port - '
-                               'nothing changes until you do'])
-        return found
-    app = info.get('app') or account.app
-    checklist.add(scope, 'connection', PASS,
-                  f'{"IB Gateway" if app == "GATEWAY" else app} answered on '
-                  f'{where}, server version {info.get("server_version") or "—"}')
-    paper = info.get('paper')
-    if paper is None:
-        checklist.add(scope, 'account', INFO,
-                      'live or paper could not be read from IBKR')
+                      fix=['start NexusTTBridge.exe on this PC (ttbridge/)',
+                           f'check TT_BRIDGE_PORT in .env is {account.port}',
+                           'the bridge logs in to TT with TT_APP_KEY and '
+                           'says why if TT refuses it'])
+        return None
+    env = conn.get('environment') or account.environment
+    checklist.add(scope, 'bridge', PASS,
+                  f'the Nexus TT bridge answered on {where} '
+                  f'(protocol {conn.get("server_version") or "—"})')
+    checklist.add(scope, 'environment', PASS if env else INFO,
+                  f'TT environment {env}' + (
+                      ' - a TEST environment: no real money'
+                      if conn.get('paper', True) else
+                      ' - LIVE: orders are real'))
+    if info:
+        login = info.get('login') if isinstance(info, dict) \
+            else getattr(info, 'login', None)
+        checklist.add(scope, 'account', PASS,
+                      f'TT account {login or "—"} answered')
     else:
-        checklist.add(scope, 'account', PASS if not paper else INFO,
-                      'a PAPER account' if paper else 'a LIVE account')
-    farms = info.get('farms') or {}
-    for farm, state in sorted(farms.items()):
-        ok = str(state).upper() in ('OK', 'CONNECTED')
-        checklist.add(scope, f'farm {farm}', PASS if ok else WARN,
-                      f'market-data farm {farm}: {state}')
-    if info.get('read_only') is False:
-        checklist.add(scope, 'read-only', WARN,
-                      'the API does not report Read-Only. This program sends '
-                      'no order either way, but tick it as well',
-                      fix=['IB Gateway: Configure > Settings > API > '
-                           'Settings > Read-Only API',
-                           'TWS: File / Edit > Global Configuration > API > '
-                           'Settings > Read-Only API'])
-    else:
-        checklist.add(scope, 'read-only', INFO,
-                      'tick "Read-Only API" in IB Gateway / TWS: this program '
-                      'never sends an order, and the app should refuse one '
-                      'too')
+        checklist.add(scope, 'account', WARN,
+                      'the bridge is up but TT gave no account - is '
+                      'TT_ACCOUNT in .env one this key may trade?')
     return None
 
 
-def _port_open(host, port, timeout=0.5):
-    import socket
-    try:
-        with socket.create_connection((host, int(port)), timeout=timeout):
-            return True
-    except OSError:
-        return False

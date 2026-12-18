@@ -1,11 +1,11 @@
-"""The spread SCANNER: every spread in the catalogue, read from IBKR on
+"""The spread SCANNER: every spread in the catalogue, read from TT on
 its own schedule, scored, and ranked - a STATISTICAL SCREEN ON PAST
 PRICES, not a promise, and never an order.
 
 What it looks for is a spread STRETCHED against its own recent past that
 has, in the past, come back - and paid for its costs when it did:
 
-- **Which contracts.** For each product, the months IBKR lists now
+- **Which contracts.** For each product, the months TT lists now
   (`contract_months`), the liquid ones only (the catalogue's active
   months), skipping a month within `roll_days` of its last trade date.
   An inter-commodity spread is the FRONT month of each product; a
@@ -34,7 +34,7 @@ has, in the past, come back - and paid for its costs when it did:
   entry is the close's price, not a fill) and says so.
 
 Mixed currencies are not priced (no silent FX); a leg whose multiplier
-or tick IBKR did not give is not priced either - the row says which leg
+or tick TT did not give is not priced either - the row says which leg
 and why. Unmeasured is None, never 0. Nothing is built or recorded from
 here: the trader builds a pair from a row with a click.
 """
@@ -222,7 +222,7 @@ def replay(a, b, point_a, point_b, trip, calendar=False, fit=FIT_DAYS,
 
 def score(spread, con_a, con_b, closes_a, closes_b, fee=None):
     """One spread scored from both contracts' daily closes
-    ({day: close}). Pure: no IBKR."""
+    ({day: close}). Pure: no TT."""
     row = {'key': spread['key'], 'name': spread['name'],
            'kind': spread['kind'], 'group': spread['group'],
            'a': _leg(con_a), 'b': _leg(con_b), 'days': 0,
@@ -240,7 +240,7 @@ def score(spread, con_a, con_b, closes_a, closes_b, fee=None):
         _num(con_b.get('multiplier'))
     for name, con, point in (('A', con_a, point_a), ('B', con_b, point_b)):
         if point is None:
-            row['note'] = (f'leg {name} ({con.get("local_symbol")}): IBKR '
+            row['note'] = (f'leg {name} ({con.get("local_symbol")}): TT '
                            f'gave no multiplier - not priced')
             return row
     days = sorted(d for d in closes_a if d in closes_b)
@@ -290,7 +290,7 @@ def score(spread, con_a, con_b, closes_a, closes_b, fee=None):
     tick_a, tick_b = _num(con_a.get('min_tick')), _num(con_b.get('min_tick'))
     if tick_a is None or tick_b is None:
         missing = 'A' if tick_a is None else 'B'
-        row['note'] = (f'leg {missing}: IBKR gave no tick size - the '
+        row['note'] = (f'leg {missing}: TT gave no tick size - the '
                        f'round trip is not priced')
         trip = None
     else:
@@ -337,9 +337,9 @@ def _leg(con):
 
 def scan(leg, now, roll_days=10, fee=None, spreads=None, gap_sec=0.0,
          sleep=time.sleep, progress=None, lock=None, only=None):
-    """Every spread of the universe read and scored. `leg` is an IBKR
+    """Every spread of the universe read and scored. `leg` is an TT
     leg (its `broker` lists months; `history_between` reads bars).
-    `lock`, when given, is held for each request to IBKR only, so the
+    `lock`, when given, is held for each request to TT only, so the
     Algo window's own History reads interleave. Reads only."""
     say = progress or (lambda text: None)
     broker = getattr(leg, 'broker', None)

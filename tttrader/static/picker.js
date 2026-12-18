@@ -1,18 +1,18 @@
-/* NEW PAIR: contracts and pairs are PICKED FROM IBKR, never typed.
+/* NEW PAIR: contracts and pairs are PICKED FROM TT, never typed.
  *
  * One window, W3's flow:
  *   1. Product - a search over the starting catalogue ("gold", "GC",
- *      "COMEX"), checked against IBKR when picked.
- *   2. Month - every listed month from IBKR, sorted by expiry, with the
+ *      "COMEX"), checked against TT when picked.
+ *   2. Month - every listed month from TT, sorted by expiry, with the
  *      last trade date, days left, today's volume and open interest
- *      where IBKR gives them; the liquid month is marked, the trader picks.
+ *      where TT gives them; the liquid month is marked, the trader picks.
  *   3. The same for leg B.
  *   4. The Pair check - both legs' facts, their market data, the hours
  *      overlap, expiries, beta from history, whole-contract ratios and
  *      whether one sigma clears the round trip. Saving is refused, with
  *      the reason, while anything that prices the pair fails.
  *
- * The saved key is IBKR's conId, always shown with the trading class,
+ * The saved key is TT's conId, always shown with the trading class,
  * multiplier and local symbol: GC and MGC differ only by those.
  */
 
@@ -61,10 +61,10 @@
     box.className = 'modal hidden';
     box.innerHTML =
       '<div class="modal-box picker-box">' +
-      '<h2>New pair <small>picked from IBKR</small>' +
+      '<h2>New pair <small>picked from TT</small>' +
       '<button type="button" class="btn picker-close">&times;</button></h2>' +
       // TT's own name for the spread fills both legs: the contracts,
-      // which one is bought (leg B) and the month, from IBKR's list.
+      // which one is bought (leg B) and the month, from TT's list.
       '<div class="picker-tt">From TT <input type="search" ' +
       'class="picker-tt-q" placeholder="the spread as TT names it: ' +
       'Feb27 RB-CL Crack · CL Feb27 - BZ Feb27 · CL Feb27-Mar27"> ' +
@@ -78,7 +78,7 @@
           '</h3><input type="search" class="picker-q" placeholder="' +
           'product: gold, GC, crude, COMEX…">' +
           '<div class="picker-products"></div>' +
-          // ABOVE the months: IBKR lists 60-odd months of a product,
+          // ABOVE the months: TT lists 60-odd months of a product,
           // and a "Picked" line under them was off the bottom of the
           // screen - a pick looked like nothing happened.
           '<div class="picker-chosen"></div>' +
@@ -122,7 +122,7 @@
       return;
     }
     why.className = 'picker-tt-why';
-    why.textContent = 'asking IBKR for both contracts…';
+    why.textContent = 'asking TT for both contracts…';
     getJson('/api/tt_spread?q=' + encodeURIComponent(text))
       .then(function (body) {
         if (!body.ok) {
@@ -202,7 +202,7 @@
         return '<button type="button" class="picker-product" data-code="' +
           esc(p.code) + '"><b>' + esc(p.code) + '</b> ' + esc(p.name) +
           ' <small>' + esc(p.exchange) + (p.ib_symbol !== p.code
-            ? ' · IBKR symbol ' + esc(p.ib_symbol) : '') +
+            ? ' · TT symbol ' + esc(p.ib_symbol) : '') +
           '</small></button>';
       }).join('');
   }
@@ -210,7 +210,7 @@
   function loadMonths(leg, code) {
     var box = node().querySelector('.picker-leg[data-leg="' + leg +
                                    '"] .picker-months');
-    box.innerHTML = '<div class="hint">asking IBKR for every listed ' +
+    box.innerHTML = '<div class="hint">asking TT for every listed ' +
       'month of ' + esc(code) + '…</div>';
     getJson('/api/contracts?symbol=' + encodeURIComponent(code))
       .then(function (body) {
@@ -229,7 +229,7 @@
     var rows = local.months[leg] || [];
     box.innerHTML = '<table class="picker-table"><thead><tr><th>Contract' +
       '</th><th>Last trade</th><th>Days</th><th title="today’s volume' +
-      '">Vol</th><th title="open interest, where IBKR gives it">OI</th>' +
+      '">Vol</th><th title="open interest, where TT gives it">OI</th>' +
       '<th>Class · mult</th><th>conId</th></tr></thead><tbody>' +
       rows.map(function (row) {
         var picked = local.legs[leg] &&
@@ -305,7 +305,7 @@
   }
 
   function price(x) {
-    /* A price as IBKR gave it: up to 7 significant figures, nothing
+    /* A price as TT gave it: up to 7 significant figures, nothing
      * rounded away that TT would show. */
     if (x === null || x === undefined || x !== x) { return DASH; }
     return String(Number(Number(x).toPrecision(7)));
@@ -320,7 +320,7 @@
 
   function spreadNow() {
     /* The spread this pair would read NOW, the way its ladder reads it:
-     * B x scale - beta x A x scale, from IBKR's live bid / ask, at the
+     * B x scale - beta x A x scale, from TT's live bid / ask, at the
      * chosen ratio. Shown to compare with TT before saving: a wrong
      * month or a leg the wrong way round is a number that does not
      * match. Selling the spread sells B at its bid and buys A at its
@@ -337,9 +337,9 @@
     }
     if (!a.bid || !a.ask || !b.bid || !b.ask) {
       return head + ': ' + DASH + ' — ' + (!a.bid || !a.ask
-        ? 'leg A' : 'leg B') + ' has no price from IBKR';
+        ? 'leg A' : 'leg B') + ' has no price from TT';
     }
-    // The ratio's beta is in IBKR's own prices; quoted with scales it
+    // The ratio's beta is in TT's own prices; quoted with scales it
     // is beta x sB / sA (each leg's size is divided by its scale).
     var beta = choice.effective_beta * sb / sa;
     var sell = sb * b.bid - beta * sa * a.ask;
@@ -382,7 +382,7 @@
     var check = local.check;
     if (local.busy) {
       box.innerHTML = '<div class="hint">reading both legs and their ' +
-        'history from IBKR (paced)…</div>';
+        'history from TT (paced)…</div>';
       save.disabled = true;
       return;
     }
@@ -460,7 +460,7 @@
       '<input type="number" class="picker-scale-a" min="0.0001" step="any" ' +
       'value="' + esc(qs.a) + '" style="width:5em"></label>' +
       (qs.unit ? ' — <b>' + esc(qs.unit) + '</b>, as the market quotes it' :
-        '') + '. 1 is IBKR\u2019s own price. A scale changes the number ' +
+        '') + '. 1 is TT\u2019s own price. A scale changes the number ' +
       'on the ladder, never the money; TT orders and TT fills stay in ' +
       'TT\u2019s own prices.</div>';
     html += '<div class="note picker-now"></div>';
@@ -493,10 +493,10 @@
     var name = node().querySelector('.picker-name').value.trim();
     var button = node().querySelector('.picker-save');
     var why = node().querySelector('.picker-why');
-    // Said at once: a save checks the contracts with IBKR again first.
+    // Said at once: a save checks the contracts with TT again first.
     button.disabled = true;
     why.className = 'picker-why';
-    why.textContent = 'saving — checking both contracts with IBKR…';
+    why.textContent = 'saving — checking both contracts with TT…';
     getJson('/api/pairs/build', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({a: local.legs.a.con_id, b: local.legs.b.con_id,
@@ -576,8 +576,8 @@
 
   // -- FIND PAIRS -----------------------------------------------------------
   //
-  // A basket of contracts picked from IBKR; every two of them compared on
-  // IBKR's history, ranked. "Build pair" opens the picker with both legs
+  // A basket of contracts picked from TT; every two of them compared on
+  // TT's history, ranked. "Build pair" opens the picker with both legs
   // filled in. Nothing is added without the trader's click.
 
   var finder = {basket: [], rows: null, busy: false, error: null,
@@ -632,7 +632,7 @@
       }).join(' ') : '<span class="hint">empty</span>');
     var out = box.querySelector('.finder-out');
     if (finder.busy) {
-      out.innerHTML = '<div class="hint">reading the history from IBKR ' +
+      out.innerHTML = '<div class="hint">reading the history from TT ' +
         '(paced, cached for next time)…</div>';
       return;
     }

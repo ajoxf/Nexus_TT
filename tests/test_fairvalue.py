@@ -2,7 +2,7 @@
 
 The fair spread is a number beside the market, not a signal. W3's
 "two accounts secretly one terminal" check is gone: this desk sends no
-order to any account, so legs sharing one IBKR connection is ordinary
+order to any account, so legs sharing one TT connection is ordinary
 and both arrangements must record a click.
 """
 

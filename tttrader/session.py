@@ -112,9 +112,9 @@ class PairSession:
         #: 24/7: no cutoff at all unless this ladder set hours.
         self.always = (_hours_mode(config) == '24/7'
                        and not self.own_hours)
-        #: THE PAIR'S HOURS FROM IBKR: the overlap of both legs' own
+        #: THE PAIR'S HOURS FROM TT: the overlap of both legs' own
         #: `tradingHours`, on the exchange's clock. A pair is quoted only
-        #: while BOTH legs trade. Empty when IBKR gave no hours for a leg,
+        #: while BOTH legs trade. Empty when TT gave no hours for a leg,
         #: and then Globex's rule stands in (Sunday 17:00 to Friday 16:00
         #: CT, the daily 16:00-17:00 break).
         from . import hours as hours_module
@@ -155,7 +155,7 @@ class PairSession:
         return 'OPEN' if t < _minutes(self.close) else 'CLOSED'
 
     def market_state(self, now):
-        """OPEN, BREAK or MARKET_CLOSED from the pair's IBKR hours (or
+        """OPEN, BREAK or MARKET_CLOSED from the pair's TT hours (or
         Globex's rule without them), at exchange time `now`. None when
         neither applies (a ladder with hours of its own)."""
         if now is None:
@@ -203,7 +203,7 @@ class PairSession:
         state = self.state(now)
         if state == 'MARKET_CLOSED':
             return ('session: outside the pair\'s hours - both legs must '
-                    'trade (IBKR hours); entries wait')
+                    'trade (TT hours); entries wait')
         if state == 'BREAK' and not self.brk:
             return ('session: the daily CME break (16:00-17:00 CT) - '
                     'entries wait')

@@ -1,14 +1,14 @@
-/* IBKR additions, loaded AFTER ladder.css. ladder.css stays Mirror's
+/* TT additions, loaded AFTER ladder.css. ladder.css stays Mirror's
  * byte for byte (tests/test_mirror_theme.py); nothing here changes a
- * colour of it - only what IBKR needs that Mirror never had. */
+ * colour of it - only what TT needs that Mirror never had. */
 
-/* Nothing in the account box may run into its neighbour: an IBKR UID is
+/* Nothing in the account box may run into its neighbour: an TT UID is
  * 18 digits, wider than half the rail. */
 .route-box .hint {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .route-box b { overflow-wrap: anywhere; }
-/* Both legs on one IBKR account: said once, full width. */
+/* Both legs on one TT account: said once, full width. */
 .route-box.route-shared {
   border-top: 0; font-size: 9px; line-height: 1.2; overflow: hidden;
   font-variant-numeric: tabular-nums;
@@ -539,12 +539,6 @@
   font-weight: 700; font-size: 11px; padding: 0 6px; border-radius: 3px;
   margin-right: 6px; }
 .window.algowin .aw-expiry[hidden] { display: none; }
-/* TT's price for the same contract (TT_PRICES = COMPARE). */
-.window.algowin .aw-legs .aw-leg-tt { font-size: 10px; color: #2e7d32;
-  padding-left: 12px; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; }
-.window.algowin .aw-legs .aw-leg-tt.differs { color: #b26a00; }
-.window.algowin .aw-legs .aw-leg-tt.down { color: #c62828; }
 
 /* The Risk page link, in the title bar. */
 #risk-link { margin-left: 10px; font-size: 11px; font-weight: 600;

@@ -1844,7 +1844,7 @@
     var byT = {};
     var out = history.map(function (c) {
       var copy = {t: c.t, o: c.o, h: c.h, l: c.l, c: c.c};
-      // Volume rides along where IBKR gave it: the profile reads it.
+      // Volume rides along where TT gave it: the profile reads it.
       if (c.f) { copy.f = c.f; copy.v = c.v; }
       byT[c.t] = copy;
       return copy;
@@ -1897,10 +1897,10 @@
 
   // -- the position calculator -------------------------------------------
 
-  //: IBKR's lowest-tier maintenance margin on USDT perpetuals (0.4%):
+  //: TT's lowest-tier maintenance margin on USDT perpetuals (0.4%):
   //: where cross margin starts liquidating, for the estimate below.
   var CALC_MMR = 0.004;
-  //: IBKR's standard (Lv1) USDT-perpetual fees in bp, for when the
+  //: TT's standard (Lv1) USDT-perpetual fees in bp, for when the
   //: account's own have not been read.
   var CALC_STANDARD_FEES = {maker: {a: 2.0, b: 2.0},
                             taker: {a: 5.0, b: 5.0}};
@@ -1932,7 +1932,7 @@
     var marginPerQty = perA / levA + perB / levB;
     var feeKind = inp.fees === 'taker' ? 'taker' : 'maker';
     var feeRate = (ctx.fees || {})[feeKind];
-    // The account's own rates not read yet: IBKR's standard USDT-perp
+    // The account's own rates not read yet: TT's standard USDT-perp
     // rates, and said - never a silent zero.
     out.feesStandard = !feeRate;
     feeRate = feeRate || CALC_STANDARD_FEES[feeKind];
@@ -2073,9 +2073,9 @@
                equity: (accounts[row.account_a] || {}).equity};
     // What blank means, said in the boxes themselves.
     node.querySelector('.pc-lev-a').placeholder =
-      row.leverage_a ? fmt(row.leverage_a, 0) + 'x' : 'IBKR';
+      row.leverage_a ? fmt(row.leverage_a, 0) + 'x' : 'TT';
     node.querySelector('.pc-lev-b').placeholder =
-      row.leverage_b ? fmt(row.leverage_b, 0) + 'x' : 'IBKR';
+      row.leverage_b ? fmt(row.leverage_b, 0) + 'x' : 'TT';
     node.querySelector('.pc-capital').placeholder =
       ctx.equity ? Math.round(ctx.equity) : 'equity';
     var side = val('.pc-side');
@@ -2120,7 +2120,7 @@
       k('Fees round trip', money(r.fees) +
         (r.feesStandard ? ' <small>std</small>' : ''), '',
         'both legs, in and out, ' + val('.pc-fees') +
-        (r.feesStandard ? ' - IBKR’s standard rate (maker 2 / taker ' +
+        (r.feesStandard ? ' - TT’s standard rate (maker 2 / taker ' +
           '5 bp): this account’s own has not been read' : '')) +
       k('Break-even', pts(r.breakEvenPts), '',
         'how far the spread must move to pay the fees') +
@@ -2162,7 +2162,7 @@
         : pts(r.liqPts) + ' · at ' + fmt(r.liqLevel, 2),
         r.liqOutOfReach ? 'up' : 'down',
         'cross margin: how far against the trade the account’s ' +
-        'equity reaches IBKR’s maintenance margin (0.4%), with nothing ' +
+        'equity reaches TT’s maintenance margin (0.4%), with nothing ' +
         'else open. An estimate - other positions and funding move it',
         true) +
       k('Stress: leg B ' + pct(num('.pc-stress'), 0) + ' vs A',
@@ -2178,12 +2178,12 @@
   // The sizing sheet, live: capital in hand down the side, what it
   // means per trade, a month and in a run of losses. Worked out here
   // from the ETH vs BTC ladder's own prices, beta and leverage, and the
-  // fees of THIS account's own IBKR tier. A planning table only.
+  // fees of THIS account's own TT tier. A planning table only.
 
-  //: Before the engine has read the account's own rates: IBKR's regular
+  //: Before the engine has read the account's own rates: TT's regular
   //: USDT-margined perpetual rates (0.020% maker, 0.050% taker).
   var SZ_REGULAR = {level: 'Regular', maker: 2.0, taker: 5.0, live: false};
-  //: IBKR's FUTURES fee tiers for this account, as its own fee page shows
+  //: TT's FUTURES fee tiers for this account, as its own fee page shows
   //: them (Futures tab, AED): [tier, assets from (AED), 30-day volume
   //: from (AED), maker bp, taker bp]. A tier is reached on assets OR on
   //: volume - whichever is higher. A negative maker fee is a rebate.
@@ -2202,7 +2202,7 @@
 
   function sizingTier(capital, volume) {
     /* The tier a row reaches: on its capital held as assets, or on its
-     * 30-day volume - the higher of the two, as IBKR ranks it. */
+     * 30-day volume - the higher of the two, as TT ranks it. */
     var assets = capital * SZ_AED_PER_USD, traded = volume * SZ_AED_PER_USD;
     var tier = SZ_TIERS[0], on = null;
     SZ_TIERS.forEach(function (t) {
@@ -2249,9 +2249,9 @@
   }
 
   function accountFees(row) {
-    /* THE ACCOUNT'S OWN TIER: maker and taker in bp, as IBKR reports them
+    /* THE ACCOUNT'S OWN TIER: maker and taker in bp, as TT reports them
      * for this account (both legs averaged), and its level. They follow
-     * the tier: when IBKR moves the account up a level, the next read
+     * the tier: when TT moves the account up a level, the next read
      * has the new rates. Before the first read: the regular rates. */
     var rates = [];
     Object.keys((row || {}).fee_bps || {}).forEach(function (leg) {
@@ -2268,7 +2268,7 @@
   }
 
   function feeLevelName(level) {
-    /* IBKR calls its regular levels Lv1, Lv2... and its VIP tiers VIP 1,
+    /* TT calls its regular levels Lv1, Lv2... and its VIP tiers VIP 1,
      * VIP 2...: a regular level is said as one, never as a VIP tier. */
     if (!level) { return DASH; }
     var text = String(level);
@@ -2285,12 +2285,12 @@
     var margin = capital * (100 - cfg.freePct) / 100;
     var position = margin * lev;
     var point = position / mk.per;
-    // Trading DAYS a month: IBKR's tier is on 30 calendar days, and a
+    // Trading DAYS a month: TT's tier is on 30 calendar days, and a
     // month of 25 trading days trades 25 days' volume in them.
     var perMonth = cfg.perDay * (cfg.days || 30);
     var volume = position * 2 * perMonth;
     // The tier THIS row reaches - its volume or its capital - from the
-    // account's own IBKR futures fee table.
+    // account's own TT futures fee table.
     var tier = sizingTier(capital, volume);
     var takerShare = (100 - cfg.makerPct) / 100;
     var perTradeVolume = position * 2;
@@ -2438,7 +2438,7 @@
       'window.addEventListener("beforeprint",fit);' +
       'if(document.fonts){document.fonts.ready.then(fit);}';
     return '<!doctype html><html><head><meta charset="utf-8">' +
-      '<title>NEXUS IB \u2014 Position Sizing Sheet</title><style>' + css +
+      '<title>NEXUS TT \u2014 Position Sizing Sheet</title><style>' + css +
       '</style></head><body><div class="bar"><button onclick="' +
       'window.print()">Print / Save as PDF</button><span>One A4 landscape ' +
       'page. In the print dialog, turn on \u201cBackground graphics\u201d ' +
@@ -2609,7 +2609,7 @@
     html += '</tbody></table></div><div class="sz-notes">' +
       '<b>Target</b> is the profit after every cost; <b>Stop</b> is the ' +
       'whole loss, costs included. <b>Fees</b> follow the maker / taker ' +
-      'mix at the tier each row reaches on IBKR’s futures fee table for ' +
+      'mix at the tier each row reaches on TT’s futures fee table for ' +
       'this account: Regular 2.0 / 5.0 bp below 18M AED of 30-day volume ' +
       'and 400k AED of assets, down to VIP 9 (−0.5 / 1.5 bp) - on volume ' +
       'or assets, whichever is higher, at 3.6725 AED a dollar. A ' +
@@ -2680,7 +2680,7 @@
     var trade = perQty ? perQty * qty : null;
     if (trade === null && la && lb && legs.a !== null &&
         legs.a !== undefined && legs.b !== null && legs.b !== undefined) {
-      // Not priced by IBKR yet: each leg's value over its own leverage.
+      // Not priced by TT yet: each leg's value over its own leverage.
       trade = (legs.a / la + legs.b / lb) * qty;
     }
     var accounts = (state.snapshot || {}).accounts || {};
@@ -3260,7 +3260,7 @@
     if (!hist || !hist.ok || !(hist.candles || []).length) {
       var why = state.chartHistNote[id];
       var waiting = '<div class="cw-empty">' + escapeHtml(why
-        ? 'no candles: ' + why : 'reading IBKR’s candles…') + '</div>';
+        ? 'no candles: ' + why : 'reading TT’s candles…') + '</div>';
       zBox.innerHTML = waiting;
       sBox.innerHTML = waiting;
       nowBox.textContent = '';
@@ -3286,14 +3286,14 @@
     size.textContent = label + ' \u00b7 ' +
       shown.length + ' shown' + (view.back ? ' \u00b7 ' + view.back +
       ' back from now' : '');
-    // An out-of-date history, said in the window: IBKR's candles stop at
+    // An out-of-date history, said in the window: TT's candles stop at
     // `hist.at` and only the live ones carry on, so the gap between is
     // empty - and why the refresh failed, where the engine said.
     size.classList.toggle('cw-stale', stale);
     size.title = '';
     if (stale) {
       var why = state.chartHistNote[id];
-      size.textContent += ' \u00b7 \u26a0 IBKR history only to ' +
+      size.textContent += ' \u00b7 \u26a0 TT history only to ' +
         chartClock(hist.at, true) + (why ? ' - ' + why
                                          : ' - refreshing');
       size.title = size.textContent;
@@ -3386,7 +3386,7 @@
       (own ? ', on its own ' + tf + '-minute candles: these are its bands.'
         : '; the Algo itself reads ' + hist.algo_timeframe_min +
           '-minute candles.') +
-      ' Outlined: closed beyond the entry band. Candles from IBKR’s ' +
+      ' Outlined: closed beyond the entry band. Candles from TT’s ' +
       'bars, the newest moving live. Wheel to zoom, drag to scroll back, ' +
       'double-click for now.';
     // One line on the window, all of it on hover: in a small window the
@@ -3702,7 +3702,7 @@
   }
 
   function qtyMargin(row) {
-    /* What ONE Qty ties up at IBKR, both legs: the engine's own priced
+    /* What ONE Qty ties up at TT, both legs: the engine's own priced
      * figure, else each leg's value over its leverage. Null when
      * neither is known. */
     var priced = ((row || {}).exit || {}).margin_per_spread;
@@ -3828,10 +3828,9 @@
     // BUY/SELL, the B and S keys and the Market Grid. The ENGINE refuses
     // it too; this only saves sending what will be refused.
     if (algoTrades(pair)) {
-      toast((pair.name || key) + ': the Algo is on (SIGNALS) — the ' +
-            'ladder takes no new trades. Use "Record it" on the Algo\'s ' +
-            'signal; Close and CLOSE ALL still record. Turn the Algo OFF ' +
-            'in the title bar to record by hand.');
+      toast((pair.name || key) + ': the Algo is trading this ladder ' +
+            '(LIVE) — manual orders are off. CLOSE ALL still closes; ' +
+            'turn the Algo off in the title bar to trade by hand.');
       return;
     }
     var armed = armedFor(key, side);
@@ -3839,18 +3838,18 @@
     var payload = {pair: key, side: side, level: level};
     if (armed) { payload.quantity = armed; }
 
-    // ONE CLICK IS ONE RECORD. A market click records both legs at the
-    // touch immediately — that is the product. The arming is what carries the
+    // ONE CLICK IS ONE ORDER. A market click crosses both legs
+    // immediately — that is the product. The arming is what carries the
     // weight instead: the mode badge, the tinted columns, the cursor.
     // A desk that wants the extra gesture turns CONFIRM_MARKET_CLICKS on.
     if (pair.order_type === 'MARKET' && state.snapshot.confirm_market_clicks) {
-      ask('Record both legs now?',
+      ask('Cross both legs now?',
           key + '\n' + side + ' ' + quantity + ' spread(s) at ' +
           fmt(level, 4) + '.\n\n' +
-          'MARKET records both legs at the touch now; nothing is sent - ' +
-          'you place it in TT. The clicked price is the guard: a touch ' +
-          'worse than it by more than the protection is refused.',
-          'Record it', function () { fire(key, side, level, payload); });
+          'MARKET crosses both legs immediately. The clicked price is the ' +
+          'slippage guard: a fill worse than it by more than the ' +
+          'protection is refused.',
+          'Send it', function () { fire(key, side, level, payload); });
       return;
     }
     fire(key, side, level, payload);
@@ -3969,7 +3968,7 @@
     // for one decision. Fair spread is the saved `algo_window`; Algo is
     // a switch on the running engine, never saved, off after a restart.
     ['.ls-algo', 'algo_window', 'algo-choice'],
-    // Blank is the normal state on IBKR: the commission is priced from
+    // Blank is the normal state on TT: the commission is priced from
     // the account's own VIP fees, shown in the box as a hint. Only a
     // number typed here overrides it.
     ['.ls-comm-a', 'commission_per_lot_a', 'blank-number',
@@ -4296,14 +4295,14 @@
           // this pair uses.
           var seed = settings[entry[3]];
           if (entry[4] === 'vip') {
-            // The IBKR VIP-priced figure is never copied into the box:
+            // The TT VIP-priced figure is never copied into the box:
             // Apply would save it as this ladder's own and freeze it.
             var vip = (live.fee_commission || {})[entry[3]];
             seed = undefined;
             input.placeholder = vip === undefined || vip === null
-              ? 'IBKR fees' : Number(vip).toFixed(4);
+              ? 'TT fees' : Number(vip).toFixed(4);
             input.title = 'Blank: the commission per lot per side at your ' +
-              'own IBKR fee tier' + (vip === undefined || vip === null ? ''
+              'own TT fee tier' + (vip === undefined || vip === null ? ''
                 : ' (' + Number(vip).toFixed(4) + ' USDT)') +
               ', re-read hourly. Type a number only to override it.';
           }
@@ -4341,7 +4340,8 @@
       var algoState = pane.querySelector('.ls-algo-state');
       if (algoState) {
         algoState.textContent = !live.algo_on ? ''
-          : 'on — SIGNALS: the Algo signals, you trade in TT';
+          : live.algo_mode === 'LIVE' ? 'on — LIVE: the Algo trades this ladder'
+          : 'on — Signals: the Algo signals, you trade';
       }
       var typeBox = pane.querySelector('.ls-pair-type');
       fairKindFields(pane, {pair_type:
@@ -4383,7 +4383,7 @@
     function overridden(used, fromMt5, symbol) {
       if (!used || !fromMt5 || Math.abs(used - fromMt5) < 1e-9) { return ''; }
       return (symbol || '') + ' set to ' + fmt(used, 2) +
-        ', IBKR says ' + fmt(fromMt5, 2);
+        ', TT says ' + fmt(fromMt5, 2);
     }
     function inUnits(lots, contract, symbol) {
       // Coins, not lots: 0.1 lot of BTC is 0.001 BTC, and two decimals
@@ -4431,7 +4431,7 @@
           [overridden(live.contract_a, live.contract_a_mt5, live.symbol_a),
            overridden(live.contract_b, live.contract_b_mt5, live.symbol_b)]
             .filter(Boolean).join('; ') + '.'
-        : ' Contract multipliers come from IBKR and are never typed in.');
+        : ' Contract multipliers come from TT and are never typed in.');
   }
 
   function fairKindFields(pane, saved) {
@@ -4462,7 +4462,7 @@
         var input = row.querySelector('input');
         row.classList.toggle('not-applicable', !entry[1]);
         input.disabled = !entry[1];
-        input.placeholder = entry[1] ? 'from IBKR' : entry[2];
+        input.placeholder = entry[1] ? 'from TT' : entry[2];
       });
   }
 
@@ -4995,7 +4995,7 @@
         ? DASH
         : money_(info.equity, info.currency);
       return escapeHtml(account || '?') + (uid
-        ? ' <span title="IBKR account UID ' + escapeHtml(uid) + '">#' +
+        ? ' <span title="TT account UID ' + escapeHtml(uid) + '">#' +
           escapeHtml(uid.length > 6 ? '\u2026' + uid.slice(-4) : uid) +
           '</span>' : '') +
         '<div class="route-eq" title="Equity: balance plus the ' +
@@ -5003,10 +5003,10 @@
     }
     function routeText(account, symbol) {
       var info = accounts[account] || {};
-      // IBKR UIDs run to 18 digits - wider than half the rail. The last
+      // TT UIDs run to 18 digits - wider than half the rail. The last
       // four identify it; the whole one is on hover.
       var uid = String(info.login || '');
-      var login = uid ? ' <span title="IBKR account UID ' + escapeHtml(uid) +
+      var login = uid ? ' <span title="TT account UID ' + escapeHtml(uid) +
         '">#' + escapeHtml(uid.length > 6 ? '\u2026' + uid.slice(-4) : uid) +
         '</span>' : '';
       // EQUITY, not balance: balance ignores what is open, and the
@@ -5143,11 +5143,11 @@
   }
 
   function ibkrAccountWords(row) {
-    /* 'IBKR · SIH7 LIVE · GCG7 LIVE · fees 2.50 / 2.50 a contract' */
+    /* 'TT · SIH7 LIVE · GCG7 LIVE · fees 2.50 / 2.50 a contract' */
     function leg(name, feed) {
       return (name || '?') + ' ' + ((feed || {}).state || DASH);
     }
-    var parts = ['IBKR', leg(row.symbol_a, row.feed_a),
+    var parts = ['TT', leg(row.symbol_a, row.feed_a),
                  leg(row.symbol_b, row.feed_b)];
     var m = row.margin || {};
     parts.push('margin ' + (m.money === null || m.money === undefined
@@ -5333,7 +5333,7 @@
         runHistory(node, key, true);
       });
     // Read once as the window opens: the engine keeps it for hours, so
-    // a reopened window costs IBKR nothing.
+    // a reopened window costs TT nothing.
     window.setTimeout(function () { runHistory(node, key); }, 0);
     var btDays = node.querySelector('.aw-bt-days');
     btDays.addEventListener('change', function () {
@@ -5444,7 +5444,7 @@
             var data = (result && result.data) || {};
             if (data.pending) {
               out.className = 'aw-hist-out hint';
-              out.textContent = 'reading real contracts from IBKR, paced ' +
+              out.textContent = 'reading real contracts from TT, paced ' +
                 'so the Algo’s candles come first — ' +
                 (data.progress || '');
               if (++asked > 2000) { return done('still reading', 'hint'); }
@@ -5676,7 +5676,7 @@
         '</th><th>z</th><th>Exit</th><th>P&amp;L</th></tr>' + rows +
         '</table>' : '') +
       '<div class="hint" title="' + escapeHtml((data.caveats || []).join('; ')) +
-      '">' + (s.candles || 0) + ' candles of IBKR history, ' + when(s.from) +
+      '">' + (s.candles || 0) + ' candles of TT history, ' + when(s.from) +
       ' \u2013 ' + when(s.to) + ' \u00b7 hover for what a backtest cannot see' +
       '</div>';
   }
@@ -5714,7 +5714,7 @@
     /* "A CLF7 NYMEX · 83.61 / 83.62": each leg's contract, exchange and
      * live bid / ask in TT's own price - the numbers to hold against TT.
      * A leg quoted x k on this desk (the crack's HO in $/bbl) also shows
-     * what the ladder reads. A leg with no price says why, in IBKR's
+     * what the ladder reads. A leg with no price says why, in TT's
      * words, never a blank. */
     var market = row.market || {};
     function price(x) {
@@ -5737,10 +5737,8 @@
             ' / ' + price(ask) + ')</small>' : '');
       }
       return '<div class="aw-leg" title="Leg ' + letter + ': bid / ask ' +
-        'from IBKR, in TT\u2019s own price"><b>' + letter + '</b> ' +
+        'from TT, in TT\u2019s own price"><b>' + letter + '</b> ' +
         escapeHtml(symbol || '?') + where + ' \u00b7 ' + quote + '</div>' +
-        ttLegHtml(letter, row['tt_' + letter.toLowerCase()], bid, ask,
-                  scale) +
         legExpiryHtml(letter, (row.expiry || {})[letter.toLowerCase()],
                       (row.expiry || {}).warn_days,
                       (row.positions || []).length);
@@ -5755,17 +5753,17 @@
                 'Sep', 'Oct', 'Nov', 'Dec'];
 
   function legExpiryHtml(letter, leg, warnDays, openCount) {
-    /* A leg's expiry, under its price: IBKR's last trade date for the
+    /* A leg's expiry, under its price: TT's last trade date for the
      * contract and the days left to it - red from the roll warning on
      * (ROLL_WARN_DAYS, 10 by default), with what to do about it: the
-     * open positions to close or roll in TT. A date IBKR did not give
+     * open positions to close or roll in TT. A date TT did not give
      * is said, never made up. */
     leg = leg || {};
     var raw = String(leg.last_trade_date || '');
     var ymd = raw.match(/^(\d{4})(\d{2})(\d{2})/);
     var text, cls = '';
     if (!ymd) {
-      text = 'expiry ' + DASH + ' (IBKR gave no last trade date)';
+      text = 'expiry ' + DASH + ' (TT gave no last trade date)';
     } else {
       var date = Number(ymd[3]) + ' ' + MONTHS[Number(ymd[2]) - 1] + ' ' +
         ymd[1];
@@ -5785,52 +5783,13 @@
       if (cls) {
         text += openCount
           ? ' \u2014 ' + openCount + ' position' + (openCount === 1 ? ''
-            : 's') + ' open: close or roll in TT'
+            : 's') + ' open: close or roll them'
           : ' \u2014 roll before entering';
       }
     }
     return '<div class="aw-leg-exp' + cls + '" title="Leg ' + letter +
-      ': IBKR\u2019s last trade date for ' + escapeHtml(leg.local_symbol ||
+      ': TT\u2019s last trade date for ' + escapeHtml(leg.local_symbol ||
       'this contract') + '">' + escapeHtml(text) + '</div>';
-  }
-
-  function ttLegHtml(letter, tt, bid, ask, scale) {
-    /* TT_PRICES = COMPARE: TT's bid / ask for the same contract, under
-     * IBKR's, and whether they agree - Stage 1's check that the match is
-     * right before TT's prices are trusted for anything. Nothing when
-     * TT prices are off. */
-    if (!tt) { return ''; }
-    function p(x) {
-      return x === null || x === undefined ? DASH
-        : String(Number(Number(x).toPrecision(7)));
-    }
-    var name = escapeHtml(tt.name || tt.alias || '?');
-    var text, cls = 'aw-leg-tt';
-    if (tt.state === 'LIVE') {
-      scale = Number(scale) || 1;
-      var same = bid !== null && bid !== undefined && ask !== null &&
-        ask !== undefined &&
-        Math.abs(tt.bid - bid / scale) < 1e-9 &&
-        Math.abs(tt.ask - ask / scale) < 1e-9;
-      var off = [];
-      if (!same && bid !== null && bid !== undefined) {
-        off.push('bid ' + signedDiff(tt.bid - bid / scale));
-      }
-      if (!same && ask !== null && ask !== undefined) {
-        off.push('ask ' + signedDiff(tt.ask - ask / scale));
-      }
-      text = 'TT ' + name + ' \u00b7 ' + p(tt.bid) + ' / ' + p(tt.ask) +
-        ' \u00b7 ' + (same ? 'same as IBKR' : 'TT vs IBKR: ' +
-          (off.join(', ') || 'IBKR has no price'));
-      if (!same) { cls += ' differs'; }
-    } else {
-      text = 'TT ' + name + ' \u00b7 ' + escapeHtml(tt.state || '?') +
-        ' \u2014 ' + escapeHtml(tt.text || '');
-      cls += ' down';
-    }
-    return '<div class="' + cls + '" title="Leg ' + letter + ': TT\u2019s ' +
-      'own bid / ask for the same contract, through the TT bridge. ' +
-      'Shown to compare - signals still read IBKR.">' + text + '</div>';
   }
 
   function signedDiff(x) {
@@ -5871,7 +5830,7 @@
       : 'EXPIRES ' + (soonest === 0 ? 'TODAY' : soonest + 'd');
     badge.title = (expiry.warning || 'a leg expires soon') +
       (open ? ' \u2014 ' + open + ' position' + (open === 1 ? '' : 's') +
-        ' open on this pair: close or roll them in TT' : '');
+        ' open on this pair: close or roll them' : '');
   }
 
   function marginShare(position) {
@@ -6244,7 +6203,7 @@
     var day = block.day || {};
     var last = block.last_blocked;
     // The round trip's parts: the size, a point of spread in money at
-    // it, and IBKR's own fee rate on each leg (maker under the W3 fill).
+    // it, and TT's own fee rate on each leg (maker under the W3 fill).
     var algoQty = filters.qty || params.algo_qty || 1;
     var legsNow = row.leg_notional || {};
     var marketNow = row.market || {};
@@ -6302,7 +6261,7 @@
       kv('  Fees', smallMoney(cost.commission) +
          (feeRate ? ' · ' + fmt(feeRate.a, 1) + ' bp × 2 legs ' +
            '× in + out' : ''), '',
-         'IBKR’s ' + feeKind + ' fee on BOTH legs, on the way in AND ' +
+         'TT’s ' + feeKind + ' fee on BOTH legs, on the way in AND ' +
          'the way out' + (legFee('a') === null ? '' : ': leg A ' +
            smallMoney(legFee('a')) + ' + leg B ' + smallMoney(legFee('b'))) +
          '. It grows with the size; only a lower VIP rate makes it ' +
@@ -6311,7 +6270,7 @@
          'crossing the spread’s own bid-ask once, at this size', true) +
       (cost.slippage ? kv('  Slippage allowance',
          smallMoney(cost.slippage), '', 'the allowance set on this ' +
-         'ladder, per spread x size: a buffer, not an IBKR charge', true) : '') +
+         'ladder, per spread x size: a buffer, not an TT charge', true) : '') +
       kv('Today', (day.trades || 0) + (params.max_trades_day
           ? '/' + params.max_trades_day : '') + ' trades · ' +
           (day.losses_row || 0) + ' in a row · ' + moneyOr(day.pnl),
@@ -6399,14 +6358,12 @@
       (last.z === null || last.z === undefined ? '' : ' z ' + signed(last.z)) +
       ' · ' + new Date(last.at * 1000).toLocaleTimeString();
     var outcome;
-    if (last.action !== 'EXIT') {
-      outcome = '<div class="hint">signal — nothing sent; Record it once ' +
-        'you have placed it in TT</div>';
+    if (last.mode !== 'LIVE') {
+      outcome = '<div class="hint">signal — nothing sent</div>';
     } else if (last.done) {
-      outcome = '<div class="up">exit — the close was RECORDED; close it ' +
-        'in TT</div>';
+      outcome = '<div class="up">sent — done</div>';
     } else {
-      outcome = '<div class="down">exit NOT recorded — ' +
+      outcome = '<div class="down">REFUSED — ' +
         escapeHtml(last.result || 'no reason given') + '</div>';
     }
     return html + '<div><b>' + what + '</b></div>' + outcome + '</div>';
@@ -6590,7 +6547,7 @@
     var borrowInfo = exit.borrow || exit.borrow_sell || {};
     showTerm(node, '.x-borrow', borrowB || borrowS || null,
       'interest on ' + (borrowInfo.ccy || 'the coin') + ' borrowed to sell ' +
-      'the spot leg, ' + (borrowInfo.hours || 1) + ' hour(s) at IBKR\u2019s ' +
+      'the spot leg, ' + (borrowInfo.hours || 1) + ' hour(s) at TT\u2019s ' +
       'hourly rate' + (borrowInfo.rate_hourly
         ? ' (' + (borrowInfo.rate_hourly * 100).toFixed(5) + '%/h)' : '') +
       ' \u2014 only ' + (borrowB ? 'buying (B)' : 'selling (S)') +
@@ -6716,7 +6673,7 @@
         (visible === undefined || visible === null ? ''
           : (visible ? '. In Market Watch: the terminal is subscribed, so '
                      + 'a frozen age here means it is receiving nothing — '
-                     + 'look at this instrument on IBKR'
+                     + 'look at this instrument on TT'
                      : '. NOT in Market Watch — not subscribed. Press '
                      + 'Feed, and add it in the terminal')) +
         (stamp ? '. Broker stamp ' + stamp : '');
@@ -6870,7 +6827,7 @@
     // Nothing to announce on the first draw, or when only some other
     // cell in the row changed.
     if (was === undefined || was === now) { return; }
-    // Only the TOUCH flashes. With IBKR's full book every row's size
+    // Only the TOUCH flashes. With TT's full book every row's size
     // moves every second, and a whole column flashing pale is a column
     // nobody can read (it was: white figures on a pale band).
     if (!cell.classList.contains('has-qty')) { return; }
@@ -6878,7 +6835,7 @@
     // so adding the class starts the animation by itself. It used to be
     // removed and re-added around `void cell.offsetWidth`, which forced
     // a layout of the whole desk for every size that moved: with
-    // IBKR's full book, many times a redraw ("Page Unresponsive").
+    // TT's full book, many times a redraw ("Page Unresponsive").
     cell.classList.add('ticked');
   }
 
@@ -7593,7 +7550,7 @@
       state.monitorTab === 'sizing'
       ? 'A planning table, worked out here from the live prices, beta and ' +
         'leverage of the ETH vs BTC ladder. Fees: the tier each row reaches ' +
-        'on IBKR\u2019s futures table (30-day volume or assets, at 3.6725 ' +
+        'on TT\u2019s futures table (30-day volume or assets, at 3.6725 ' +
         'AED a dollar), once a month at that volume is behind it. Target ' +
         'is the profit after every cost; stop is the whole loss. Nothing ' +
         'here sends an order.'
@@ -7720,7 +7677,7 @@
       'where it would close">Move</th>' +
       '<th>Open P&amp;L</th>' +
       '<th title="open P&amp;L (net of costs) \u00f7 the margin BOTH legs ' +
-      'tied up at entry, priced by IBKR - the same base as the TP % and ' +
+      'tied up at entry, priced by TT - the same base as the TP % and ' +
       'SL %">% on margin</th><th>Margin</th>' +
       '<th title="open P&amp;L \u00f7 both legs\u2019 face value at entry">' +
       '% of notional</th><th>Mode</th>' +
@@ -7793,7 +7750,7 @@
     });
     if (!any) { html += '<tr><td colspan="17">nothing open</td></tr>'; }
     html += '</tbody></table>';
-    // No broker P&L to reconcile against: the book is the RECORD.
+    html += accountReconciliation();
     return html;
   }
 
@@ -7836,6 +7793,60 @@
       ' \u00b7 tickets ' + (leg.position_tickets.join(', ') || DASH) +
       ' \u00b7 ' + qty(leg.volume) + ' contracts \u00d7 ' +
       (leg.contract_size || DASH) + ' per point';
+  }
+
+  function accountReconciliation() {
+    /* Our total against TT's OWN per-account profit. A difference is a
+     * fault to be SHOWN, not smoothed.
+     *
+     * BOTH NUMBERS COME FROM THE ENGINE, and from ONE MOMENT. This
+     * used to add up the marks on screen and compare them against an
+     * account profit the engine caches for ~5s — a photo taken now
+     * against one taken five seconds ago. On a moving market they
+     * always differed by more than the one-cent tolerance, so the row
+     * was red every session; a light that is always on is one nobody
+     * reads. The engine now only takes the comparison on the passes
+     * where it read both halves together, and holds the answer between
+     * them (coordinator.pnl_check), so a cent of tolerance is honest
+     * and any red is real.
+     *
+     * The on-screen sum also quietly skipped positions that could not
+     * be marked, which made the total read as authoritative while
+     * being short one position. The engine's figure carries the
+     * unmeasured-is-not-zero rule instead: one unmarkable position
+     * makes the whole total unknown.
+     */
+    var check = state.snapshot.pnl_check;
+    if (!check) {
+      return '<div class="note">our P&amp;L and TT’s own have not yet ' +
+        'been read together, so there is nothing to reconcile — ' +
+        'unmeasured, not zero.</div>';
+    }
+    if (check.ours === null || check.ours === undefined ||
+        check.theirs === null || check.theirs === undefined) {
+      return '<div class="note">' + (
+        check.theirs === null || check.theirs === undefined
+          ? 'TT’s own profit could not be read'
+          : 'a position could not be marked, so our own total is unknown') +
+        ', so there is nothing to reconcile against — unmeasured, not ' +
+        'zero.</div>';
+    }
+    var bad = Math.abs(check.difference) > 0.01;
+    /* GROSS against GROSS, and the row SAYS so. TT's own profit
+     * carries no commission and no swap, so comparing it against our
+     * net total put the whole round trip's commission into the
+     * difference for ever — a red row about a disagreement that does
+     * not exist. The net figure, which is the one on every other
+     * panel, is shown beside it and is never the thing compared. */
+    var net = (check.ours_net === null || check.ours_net === undefined)
+      ? '' : '<td>ours after commission</td><td>' + money(check.ours_net) +
+        '</td>';
+    return '<table><tbody><tr' + (bad ? ' class="mismatch"' : '') +
+      '><td>our total (gross)</td><td>' + money(check.ours) +
+      '</td><td>TT’s own</td><td>' + money(check.theirs) +
+      '</td><td>difference</td><td>' + money(check.difference) +
+      '</td>' + net +
+      '<td>' + agoText(check.at) + '</td></tr></tbody></table>';
   }
 
   function agoText(at) {
@@ -7948,7 +7959,7 @@
         }
       });
     });
-    // W3 maker fills: both legs resting at IBKR right now.
+    // W3 maker fills: both legs resting at TT right now.
     Object.keys(state.snapshot.pairs || {}).forEach(function (key) {
       var row = state.snapshot.pairs[key];
       (row.maker_fills || []).forEach(function (job) {
@@ -8033,7 +8044,7 @@
       'title="Every Algo entry and exit signal: time, z, spread, and what ' +
       'an exit would have made after costs. Signals only — none was sent.">' +
       'Algo signals CSV</a>' +
-      '<span class="hint">Read back from IBKR\'s own fill history — so it ' +
+      '<span class="hint">Read back from TT\'s own fill history — so it ' +
       'carries the trader\'s terminal clicks too, marked as not ours.' +
       '</span></div>';
 
@@ -8472,7 +8483,7 @@
     });
     html += '</tbody></table>';
 
-    // IBKR: was each fill maker or taker, and how long the second leg
+    // TT: was each fill maker or taker, and how long the second leg
     // took after the first - from the recorded fills.
     html += fillQualityHtml(report.fill_quality);
 
@@ -8499,7 +8510,7 @@
      * did the second leg take after the first. */
     if (!q) { return ''; }
     var html = '';
-    html += '<table><thead><tr><th>Maker or taker (IBKR\u2019s own ' +
+    html += '<table><thead><tr><th>Maker or taker (TT\u2019s own ' +
       'fills)</th><th>Leg</th><th>End</th><th>Fills</th><th>Maker</th>' +
       '<th>Taker</th><th>Taker share</th><th>Fees paid</th>' +
       '<th title="What the taker fills cost over this account\u2019s maker ' +
@@ -8551,7 +8562,7 @@
         '<td>' + localTime(g.opened_at) + '</td></tr>';
     });
     html += '</tbody></table>';
-    html += '<div class="note">Maker or taker is IBKR\u2019s own marking of ' +
+    html += '<div class="note">Maker or taker is TT\u2019s own marking of ' +
       'each fill; a taker share above 0% is in red. ' +
       'The gap is from one leg\u2019s last fill to the other\u2019s: under ' +
       'the maker fill, that is the time the first leg is on alone.</div>';
@@ -8886,13 +8897,13 @@ function anFillsCell(t) {
     k(f.exit_b) + '</td>';
 }
 
-// THE FEES one trade paid: IBKR's, or the desk's estimate marked ~.
+// THE FEES one trade paid: TT's, or the desk's estimate marked ~.
 function anFeeCell(t) {
   if (t.fee === null || t.fee === undefined) return '<td>' + DASH + '</td>';
   var bp = t.fees_bp_notional === null || t.fees_bp_notional === undefined
     ? '' : ' \u00b7 ' + fmt(t.fees_bp_notional, 1) + ' bp of notional';
-  if (t.fees_source === 'IBKR' || t.fees_source === 'broker ledger') {
-    // THE BREAKDOWN, as IBKR charged it: each leg and end, maker and
+  if (t.fees_source === 'TT' || t.fees_source === 'broker ledger') {
+    // THE BREAKDOWN, as TT charged it: each leg and end, maker and
     // taker apart.
     var parts = t.fee_parts || {};
     var lines = [['entry_a', 'Leg A in'], ['entry_b', 'Leg B in'],
@@ -8922,8 +8933,8 @@ function anFeeCell(t) {
 }
 
 // THE FEE CALCULATION, one trade: every fill worked through - contracts
-// x contract size x price = notional, the fee IBKR charged on it and its
-// rate - its legs and ends, the total, and the check against IBKR's own
+// x contract size x price = notional, the fee TT charged on it and its
+// rate - its legs and ends, the total, and the check against TT's own
 // ledger. Opened from the Fees link; closed by x, Esc or a click outside.
 function feeDetailHtml(t, expected) {
   var rows = t.fee_fills || [];
@@ -8970,7 +8981,7 @@ function feeDetailHtml(t, expected) {
     }).join('');
   var check = '';
   if (t.bill_fees !== null && t.bill_fees !== undefined) {
-    // The ledger against the FILLS: two IBKR records of the same fees.
+    // The ledger against the FILLS: two TT records of the same fees.
     var fillsFee = t.fills_fees !== undefined && t.fills_fees !== null
       ? t.fills_fees : sum('fee');
     var gap = Math.abs(t.bill_fees - fillsFee);
@@ -9084,7 +9095,7 @@ function volumeDetailHtml(c, label) {
   return '<div class="fd-head"><b>Notional traded \u00b7 ' +
     escapeHtml(label) + '</b><button class="fd-x" title="Close">\u00d7' +
     '</button></div>' +
-    '<p class="fd-note"><b>A deal</b> is one fill as IBKR reports it: an ' +
+    '<p class="fd-note"><b>A deal</b> is one fill as TT reports it: an ' +
     'order that fills against several resting orders is several deals. ' +
     '<b>A lot</b> is one contract: on BTC-USDT-SWAP one contract is 0.01 ' +
     'BTC, on ETH-USDT-SWAP 0.1 ETH. <b>Notional</b> = lots \u00d7 contract ' +
@@ -9144,10 +9155,10 @@ document.addEventListener('click', function (e) {
   showVolumeDetail(link.dataset.src, link.dataset.label);
 });
 
-// THE BALANCE, RECONCILED: the journal's last account balance (IBKR's
-// ledger) against the balance IBKR reports for the account now.
+// THE BALANCE, RECONCILED: the journal's last account balance (TT's
+// ledger) against the balance TT reports for the account now.
 function ledgerRead(r) {
-  /* When IBKR's last ledger entry was, when the desk last read it, and
+  /* When TT's last ledger entry was, when the desk last read it, and
    * any refusal - what a gap between the two balances comes from. */
   function hm(at) {
     if (!at) { return DASH; }
@@ -9156,10 +9167,10 @@ function ledgerRead(r) {
   }
   var errors = r.read_errors || {};
   var names = Object.keys(errors);
-  return ' \u00b7 IBKR\u2019s last ledger entry ' + hm(r.last_entry_at) +
+  return ' \u00b7 TT\u2019s last ledger entry ' + hm(r.last_entry_at) +
     ', read ' + hm(r.read_at) + (r.backfilled === false
       ? ' \u00b7 the three-month read has not completed yet' : '') +
-    (names.length ? ' \u00b7 <b>IBKR refused the ledger read</b>: ' +
+    (names.length ? ' \u00b7 <b>TT refused the ledger read</b>: ' +
       names.map(function (n) {
         return escapeHtml(n + ': ' + errors[n]);
       }).join('; ') : '');
@@ -9173,7 +9184,7 @@ function reconcileHtml(r, cash) {
   }).map(function (k) { return k + ' ' + cash(after[k]); });
   return '<p class="an-recon ' + (r.ok ? 'up' : 'down') + '">' +
     '<b>Balance check (USDT cash):</b> broker ledger ' + cash(r.ledger) +
-    ' \u00b7 IBKR now ' + cash(r.ibkr_balance) + ' \u2014 ' + (r.ok
+    ' \u00b7 TT now ' + cash(r.ibkr_balance) + ' \u2014 ' + (r.ok
       ? '\u2713 the same'
       : cash(r.gap) + ' apart') + ledgerRead(r) + '</p>' +
     '<p class="an-recon-note">The Account column is the balance just ' +
@@ -9365,7 +9376,7 @@ function anHeld(seconds) {
   function deriveSignals() {
     if (state.deriving) { return; }
     state.deriving = true;
-    state.deriveNote = {html: 'reading IBKR\u2019s candles\u2026', cls: 'hint'};
+    state.deriveNote = {html: 'reading TT\u2019s candles\u2026', cls: 'hint'};
     render();
     function done(html, cls) {
       state.deriving = false;
@@ -9486,7 +9497,7 @@ function anHeld(seconds) {
              'over the trades that were actually taken') +
       '</div>' +
       '<div class="hint">' + t.live + ' recorded live off the book, ' +
-      t.replayed + ' replayed from IBKR\u2019s candles. A replayed row ' +
+      t.replayed + ' replayed from TT\u2019s candles. A replayed row ' +
       'sees one look per candle: a stop touched and recovered inside ' +
       'one is not seen, and the bid-ask is today\u2019s width held ' +
       'constant.</div>';
@@ -9610,7 +9621,7 @@ function anHeld(seconds) {
         '<td class="l">' + anSide(r.side) + '</td>' +
         '<td class="l' + (r.source === 'REPLAY' ? ' hint' : '') +
         '" title="' + (r.source === 'REPLAY' ?
-          'replayed afterwards from IBKR’s candles — one look per ' +
+          'replayed afterwards from TT’s candles — one look per ' +
           'candle, so a stop touched and recovered inside one is not seen' :
           'recorded live off the book, as it happened') + '">' +
         (r.source === 'REPLAY' ? 'replayed' : 'live') + '</td>' +
@@ -9667,7 +9678,7 @@ function anHeld(seconds) {
       'the Algo on or off. What did not happen is the ORDER — ' +
       'nothing here was sent, so Net P&amp;L is what the trade would ' +
       'have made, not money taken. A row marked <i>replayed</i> is the ' +
-      'exception: it was reconstructed from IBKR’s candles by ' +
+      'exception: it was reconstructed from TT’s candles by ' +
       '“Derive 30 days” and sees one look per candle. The ' +
       'stop is checked before the target, so a poll where both look ' +
       'reached is booked as the stop.</div>';
@@ -9862,7 +9873,7 @@ function anHeld(seconds) {
     var pairs = state.snapshot.pairs || {};
     var html = '<div class="analysis">';
     html += '<div class="an-bar"><button type="button" class="btn ' +
-      'find-pairs" title="Every two of a basket of contracts, from IBKR ' +
+      'find-pairs" title="Every two of a basket of contracts, from TT ' +
       'history: correlation, beta, cointegration, half-life, sigma ' +
       'against the round trip. A screen on past prices, not a ' +
       'promise.">Find pairs\u2026</button></div>';
@@ -9892,7 +9903,7 @@ function anHeld(seconds) {
       '" value="' +
       (anCapital() ? escapeHtml(String(anCapital())) : '') +
       '">' + (anBalanceCapital() ? ' <small class="hint" title="Nothing ' +
-        'typed: the balance IBKR holds now (the equity of the accounts ' +
+        'typed: the balance TT holds now (the equity of the accounts ' +
         'the ladders trade) is the capital. Type a figure to fix it ' +
         'instead.">= account balance</small>' : '') + '</label>' +
       // THE TRACK RECORD'S START: the testing before it is set aside -
@@ -9978,7 +9989,7 @@ function anHeld(seconds) {
     html += '<h4>Trade journal <small>— ' + trips.length + ' closed' +
       (pnlHidden ? '' : ', running total ' + pnlCash(total)) +
       (acct.opening !== null && acct.opening !== undefined
-        ? ' \u00b7 IBKR account: opening ' + pnlCash(acct.opening) +
+        ? ' \u00b7 TT account: opening ' + pnlCash(acct.opening) +
           ' \u2192 now ' + pnlCash(acct.latest) + ' (the broker ledger)'
         : '') + '</small></h4>' + reconcileHtml(acct.reconcile, pnlCash) +
       '<table class="an-table"><thead><tr><th title="Every closed trade on ' +
@@ -9986,7 +9997,7 @@ function anHeld(seconds) {
       'trade keeps its number whatever this tab is showing">Trade no</th>' +
       '<th>Closed</th><th class="l">Pair</th>' +
       '<th class="l">Side</th><th class="l">Who</th><th>Size</th>' +
-      '<th title="The margin BOTH legs tied up at entry, at IBKR\u2019s ' +
+      '<th title="The margin BOTH legs tied up at entry, at TT\u2019s ' +
       'leverage - the base the TP % and SL % are set on. ~ where it was ' +
       'estimated from the leverage">Margin</th><th>z in → out</th>' +
       '<th>Spread in → out</th>' +
@@ -10012,7 +10023,7 @@ function anHeld(seconds) {
       'took out of what the spread move made. A dash where the move ' +
       'itself lost">Fees % of gross</th>' +
       '<th title="The fees in basis points of both legs\u2019 notional. ' +
-      'At IBKR\u2019s 2 bp maker / 5 bp taker, a round trip costs 4 bp if ' +
+      'At TT\u2019s 2 bp maker / 5 bp taker, a round trip costs 4 bp if ' +
       'every fill was maker and 10 bp if every fill was taker: a figure ' +
       'outside that range is worth a look">Fees bp</th>' +
       (pnlHidden ? '' : '<th>Net P&amp;L</th>') +
@@ -10027,8 +10038,8 @@ function anHeld(seconds) {
       'size \u00d7 price, leg A plus leg B">Notional value</th>' +
       '<th title="net P&amp;L \u00f7 the capital managed">Net % on capital</th>' +
       (pnlHidden ? '' : '<th>Running</th>') +
-      '<th title="The IBKR account\u2019s balance after this trade\u2019s last ' +
-      'fill, from IBKR\u2019s own ledger (its bills): funding and transfers ' +
+      '<th title="The TT account\u2019s balance after this trade\u2019s last ' +
+      'fill, from TT\u2019s own ledger (its bills): funding and transfers ' +
       'included, so the last one is what the account shows">Account</th>' +
       '<th class="l" title="Your note on the trade: why it won or lost. ' +
       'Saved with the desk\u2019s record when you leave the box">Notes</th>' +
@@ -10328,7 +10339,7 @@ function anHeld(seconds) {
 
     // 5. The backtest.
     var bt = state.analysisBt;
-    html += '<h4>Backtest <small>\u2014 the Algo\u2019s own, on IBKR\u2019s ' +
+    html += '<h4>Backtest <small>\u2014 the Algo\u2019s own, on TT\u2019s ' +
       'history; nothing is sent</small></h4><div class="an-bar">' +
       (state.analysisPair ? escapeHtml((pairs[state.analysisPair] || {}).name ||
         state.analysisPair) : '<span class="hint">pick one ladder above</span>') +
@@ -10657,12 +10668,12 @@ function anHeld(seconds) {
     var known = names.filter(function (name) { return feeds[name].connected; });
     if (!names.length) {
       return {state: 'bad', text: 'NO PRICE SOURCE',
-              detail: 'no price source is configured — add IBKR on the ' +
+              detail: 'no price source is configured — add TT on the ' +
                       'Exchanges page'};
     }
     if (known.length < names.length) {
-      return {state: 'bad', text: 'IBKR DISCONNECTED',
-              detail: 'IBKR is not connected — is IB Gateway / TWS running ' +
+      return {state: 'bad', text: 'TT DISCONNECTED',
+              detail: 'TT is not connected — is the TT bridge running ' +
                       'and logged in? Exit alerts stand on the last prices.'};
     }
     var pairs = snapshot.pairs || {};
@@ -10694,12 +10705,11 @@ function anHeld(seconds) {
               detail: worst + '. If this instrument is simply quiet, ' +
                       'raise MAX_QUOTE_AGE_SEC in Settings; if the ' +
                       'terminal has lost its feed, the price is frozen ' +
-                      'on IBKR too.'};
+                      'on TT too.'};
     }
     return {state: 'ok',
             text: 'CONNECTED · prices arriving',
-            detail: 'IBKR is connected and every enabled ladder is quoting. ' +
-                    'Nothing is ever sent: you trade in TT.'};
+            detail: 'TT is connected and every enabled ladder is quoting.'};
   }
 
   function renderLink() {
@@ -11043,12 +11053,12 @@ function anHeld(seconds) {
     banner.innerHTML = closeButton() +
       '<button class="banner-open">Exchanges</button>' +
       logins.map(function (login) {
-        return '<b>' + same[login].join(' and ') + ' are both on IBKR ' +
+        return '<b>' + same[login].join(' and ') + ' are both on TT ' +
           'account #' + login + '.</b> One account, not two.';
       }).join(' ');
     banner.title = logins.map(function (login) {
       return same[login].join(' and ') + ' are configured as two accounts ' +
-        'but are both on IBKR account #' + login + '. If two ' +
+        'but are both on TT account #' + login + '. If two ' +
         'terminals were intended, give each account its own terminal_path ' +
         'on the Exchanges page. If this really is ONE account trading ' +
         'both legs — spot and the future at one broker is an ordinary ' +
@@ -11380,11 +11390,11 @@ function anHeld(seconds) {
       });
       if (!keys.length) {
         html += '<div class="menu-note">No pair is configured yet — ' +
-          'pick one from IBKR with New pair below. Each pair is its own ' +
+          'pick one from TT with New pair below. Each pair is its own ' +
           'ladder, and they sit side by side on this desktop.</div>';
       }
       html += '<button data-action="new-pair">New pair\u2026<small>two ' +
-        'contracts picked from IBKR, with the Pair check</small></button>';
+        'contracts picked from TT, with the Pair check</small></button>';
       html += '<div class="menu-title">Windows</div>' +
         '<button data-panel="' + panelId('grid') + '">Market Grid' +
         '<small>every ladder on one row each</small></button>' +
@@ -11393,7 +11403,7 @@ function anHeld(seconds) {
         '</button>' +
         '<button data-panel="' + panelId('scanner') + '">Spread scanner' +
         '<small>every catalogue spread, stretched and tested, from ' +
-        'IBKR\u2019s daily closes</small></button>' +
+        'TT\u2019s daily closes</small></button>' +
         // The calendar is parked: offered only while the engine has it on.
         ((state.snapshot || {}).calendar
           ? '<button data-panel="' + panelId('econcal') + '">Economic ' +
@@ -11632,7 +11642,6 @@ function anHeld(seconds) {
     toastOutcome: toastOutcome, nextWait: nextWait, REFRESH_MS: REFRESH_MS,
     POLL_STALL_MS: POLL_STALL_MS,
     legExpiryHtml: legExpiryHtml,
-    ttLegHtml: ttLegHtml,
     expiryBadge: expiryBadge,
     renderLadder: renderLadder, tileRight: tileRight, planRight: planRight,
     TILE_CHART_MIN_H: TILE_CHART_MIN_H

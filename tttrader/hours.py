@@ -1,6 +1,6 @@
-"""Trading hours from IBKR's own `tradingHours` / `liquidHours`.
+"""Trading hours from TT's own `tradingHours` / `liquidHours`.
 
-IBKR writes a contract's sessions as
+TT writes a contract's sessions as
 
     20261130:1700-20261201:1600;20261201:1700-20261202:1600;20261205:CLOSED
 
@@ -79,7 +79,7 @@ def describe(sessions, zone_name='America/Chicago'):
 
 
 def pair_hours(meta_a, meta_b):
-    """The pair's quoted hours from both legs' IBKR hours: the overlap,
+    """The pair's quoted hours from both legs' TT hours: the overlap,
     described, and whether there is any. Unknown hours on a leg are
     said, never assumed to be 24 hours."""
     a = parse((meta_a or {}).get('hours'), (meta_a or {}).get('time_zone'))
@@ -87,7 +87,7 @@ def pair_hours(meta_a, meta_b):
     if not a or not b:
         missing = [leg for leg, s in (('A', a), ('B', b)) if not s]
         return {'known': False, 'overlap': None, 'any': None,
-                'text': 'IBKR gave no trading hours for leg '
+                'text': 'TT gave no trading hours for leg '
                         + ' and leg '.join(missing)}
     both = overlap(a, b)
     out = describe(both)
@@ -97,8 +97,8 @@ def pair_hours(meta_a, meta_b):
 
 
 def open_now(meta, at=None):
-    """Is this leg inside one of its IBKR sessions at `at` (aware, or
-    epoch seconds)? None when IBKR gave no hours."""
+    """Is this leg inside one of its TT sessions at `at` (aware, or
+    epoch seconds)? None when TT gave no hours."""
     sessions = parse((meta or {}).get('hours'), (meta or {}).get('time_zone'))
     if not sessions:
         return None

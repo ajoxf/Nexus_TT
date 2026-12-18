@@ -1,21 +1,21 @@
 """The starting catalogue of CME Group futures this desk is likely to use.
 
 It SEEDS a search and nothing more. Every contract a pair is built on is
-read from IBKR (`reqContractDetails`): its conId, local symbol, trading
+read from TT (`reqContractDetails`): its conId, local symbol, trading
 class, multiplier, tick and hours. Nothing here is treated as the truth
 about a contract - an exchange listed here is only where the picker
-asks IBKR first, and the picker shows what IBKR answered.
+asks TT first, and the picker shows what TT answered.
 
 Traps this table exists to keep visible:
 
-- **IBKR's symbol is not always CME's code.** Currency futures use the
+- **TT's symbol is not always CME's code.** Currency futures use the
   currency as the symbol (EUR) and CME's code (6E) is the TRADING
-  CLASS. `ib_symbol` is what to ask IBKR for; `code` is what the trader
+  CLASS. `ib_symbol` is what to ask TT for; `code` is what the trader
   knows it as.
 - **Full size and micro share a root.** GC / MGC, SI / SIL, CL / MCL,
   ES / MES, NQ / MNQ differ by trading class and multiplier - a 10x
   difference if confused. They are separate rows here, and the saved key
-  is always IBKR's conId.
+  is always TT's conId.
 
 `SPREADS` is the starting table of spreads CME recognises for a margin
 benefit. EVERY entry is marked "check with Orient": the figure Orient
@@ -27,7 +27,7 @@ number.
 GROUPS = ('Metals', 'Energy', 'Grains', 'Rates', 'Equity indices', 'FX',
           'Softs', 'Livestock')
 
-#: code, ib_symbol, exchange (where to ask IBKR first), name, group,
+#: code, ib_symbol, exchange (where to ask TT first), name, group,
 #: active months (letters; None = every month), searchable words.
 PRODUCTS = [
     # --- metals (COMEX, NYMEX for PL / PA) -------------------------------
@@ -47,8 +47,8 @@ PRODUCTS = [
      'crude oil wti micro'),
     ('BZ', 'BZ', 'NYMEX', 'Brent Crude Oil (NYMEX last day)', 'Energy',
      None, 'brent crude oil nymex'),
-    # ICE Brent, the benchmark most desks trade in TT. IBKR calls it COIL
-    # on exchange IPE (ICE Futures Europe), which needs IBKR's ICE
+    # ICE Brent, the benchmark most desks trade in TT. TT calls it COIL
+    # on exchange IPE (ICE Futures Europe), which needs TT's ICE
     # Futures Europe market-data subscription.
     ('BRN', 'COIL', 'IPE', 'Brent Crude Oil (ICE)', 'Energy', None,
      'brent crude oil ice ipe coil'),
@@ -88,7 +88,7 @@ PRODUCTS = [
      'russell 2000'),
     ('YM', 'YM', 'CBOT', 'E-mini Dow ($5)', 'Equity indices', 'HMUZ',
      'dow jones djia'),
-    # --- FX (CME): IBKR's symbol is the CURRENCY, CME's code the class ---
+    # --- FX (CME): TT's symbol is the CURRENCY, CME's code the class ---
     ('6E', 'EUR', 'CME', 'Euro FX', 'FX', 'HMUZ', 'euro eur 6e'),
     ('6J', 'JPY', 'CME', 'Japanese Yen', 'FX', 'HMUZ', 'yen jpy 6j'),
     ('6B', 'GBP', 'CME', 'British Pound', 'FX', 'HMUZ',
@@ -98,8 +98,8 @@ PRODUCTS = [
     # --- softs: coffee (listed last, so earlier products keep their
     # places) ------------------------------------------------------------
     # ICE Futures US arabica, the real coffee market: physically
-    # delivered, quoted in cents a pound. IBKR's exchange for ICE US is
-    # NYBOT, and it needs IBKR's ICE Futures US market-data subscription.
+    # delivered, quoted in cents a pound. TT's exchange for ICE US is
+    # NYBOT, and it needs TT's ICE Futures US market-data subscription.
     ('KC', 'KC', 'NYBOT', 'Coffee "C" arabica (ICE US)', 'Softs', 'HKNUZ',
      'coffee arabica ice nybot kc'),
     # NYMEX's cash-settled copy: settles on ICE's price, ends the day
@@ -109,7 +109,7 @@ PRODUCTS = [
     # --- added later, so listed last (earlier products keep their
     # places) ------------------------------------------------------------
     # KC hard red winter wheat: the protein wheat, against Chicago's soft
-    # red winter (ZW). On CBOT; IBKR's symbol is KE.
+    # red winter (ZW). On CBOT; TT's symbol is KE.
     ('KE', 'KE', 'CBOT', 'KC Hard Red Winter Wheat', 'Grains', 'HKNUZ',
      'wheat hrw kansas kc hard red winter protein'),
     # Livestock (CME), cents a pound. Feeder cattle and lean hogs are
@@ -126,22 +126,22 @@ PRODUCTS = [
      'aluminum aluminium base metal'),
     ('MHG', 'MHG', 'COMEX', 'Micro Copper', 'Metals', 'HKNUZ',
      'copper micro base metal'),
-    # LME base metals as IBKR offers them: IBKR's OWN OTC futures on the
+    # LME base metals as TT offers them: TT's OWN OTC futures on the
     # LME price (exchange LMEOTC, IB UK the counterparty, not cleared,
     # never delivered), monthly to the 3rd Wednesday, USD a tonne. Their
-    # bid / ask are IBKR's, NOT the LME book traded in TT - every entry
-    # is checked against TT. Needs IBKR's LME market-data subscription.
-    ('CA', 'CA', 'LMEOTC', 'LME Copper (IBKR OTC)', 'Metals', None,
+    # bid / ask are TT's, NOT the LME book traded in TT - every entry
+    # is checked against TT. Needs TT's LME market-data subscription.
+    ('CA', 'CA', 'LMEOTC', 'LME Copper (TT OTC)', 'Metals', None,
      'copper lme london base metal'),
-    ('AH', 'AH', 'LMEOTC', 'LME Aluminium (IBKR OTC)', 'Metals', None,
+    ('AH', 'AH', 'LMEOTC', 'LME Aluminium (TT OTC)', 'Metals', None,
      'aluminium aluminum lme london base metal'),
-    ('ZSLME', 'ZSLME', 'LMEOTC', 'LME Zinc (IBKR OTC)', 'Metals', None,
+    ('ZSLME', 'ZSLME', 'LMEOTC', 'LME Zinc (TT OTC)', 'Metals', None,
      'zinc lme london base metal'),
-    ('PB', 'PB', 'LMEOTC', 'LME Lead (IBKR OTC)', 'Metals', None,
+    ('PB', 'PB', 'LMEOTC', 'LME Lead (TT OTC)', 'Metals', None,
      'lead lme london base metal'),
-    ('NI', 'NI', 'LMEOTC', 'LME Nickel (IBKR OTC)', 'Metals', None,
+    ('NI', 'NI', 'LMEOTC', 'LME Nickel (TT OTC)', 'Metals', None,
      'nickel lme london base metal'),
-    ('SNLME', 'SNLME', 'LMEOTC', 'LME Tin (IBKR OTC)', 'Metals', None,
+    ('SNLME', 'SNLME', 'LMEOTC', 'LME Tin (TT OTC)', 'Metals', None,
      'tin lme london base metal'),
     # Henry Hub gas, CASH-SETTLED on the NG contract's final settlement
     # (NG itself is delivered): never a delivery, whatever the date.
@@ -154,7 +154,7 @@ PRODUCTS = [
      'Energy', None, 'natural gas natgas henry hub cash micro'),
     # --- added for the spread scanner (listed last, so earlier products
     # keep their places) ---------------------------------------------------
-    # ICE Futures US softs (IBKR's exchange NYBOT; needs IBKR's ICE
+    # ICE Futures US softs (TT's exchange NYBOT; needs TT's ICE
     # Futures US market-data subscription), cents a pound except cocoa
     # ($ a tonne).
     ('SB', 'SB', 'NYBOT', 'Sugar No. 11 (ICE US)', 'Softs', 'HKNV',
@@ -164,17 +164,17 @@ PRODUCTS = [
     ('CT', 'CT', 'NYBOT', 'Cotton No. 2 (ICE US)', 'Softs', 'HKNVZ',
      'cotton ice nybot ct'),
     # ICE Futures Europe low sulphur gasoil, $ a tonne, and SGX iron ore
-    # (62% Fe, $ a tonne). IBKR's SYMBOLS FOR THESE TWO ARE NOT CONFIRMED
-    # here: the scanner and the picker show IBKR's own answer, and a
-    # refusal says so in IBKR's words. Each needs its exchange's IBKR
+    # (62% Fe, $ a tonne). TT's SYMBOLS FOR THESE TWO ARE NOT CONFIRMED
+    # here: the scanner and the picker show TT's own answer, and a
+    # refusal says so in TT's words. Each needs its exchange's TT
     # market-data subscription.
     ('G', 'GOIL', 'IPE', 'Low Sulphur Gasoil (ICE)', 'Energy', None,
      'gasoil diesel ice ipe ulsd europe'),
     ('FEF', 'FEF', 'SGX', 'Iron Ore 62% Fe (SGX)', 'Metals', None,
      'iron ore sgx singapore steel'),
-    # ICE Futures Europe robusta coffee, $ a tonne (10 t). IBKR's SYMBOL
+    # ICE Futures Europe robusta coffee, $ a tonne (10 t). TT's SYMBOL
     # AND EXCHANGE FOR IT ARE NOT CONFIRMED here: the scanner and the
-    # picker show IBKR's own answer.
+    # picker show TT's own answer.
     ('RC', 'RC', 'ICEEUSOFT', 'Robusta Coffee (ICE Europe)', 'Softs',
      'FHKNUX', 'coffee robusta ice london europe'),
 ]
@@ -259,7 +259,7 @@ SPREADS = [
     {'legs': ('HG', 'ALI'), 'kind': 'inter', 'basis': 'OUTRIGHT'},
     # COMEX - LME copper, as the market quotes it: COMEX's premium in
     # $/t, so HG ($/lb) is read x 2,204.62 lb a tonne. Two venues (CME
-    # and IBKR's OTC book): no offset - both outrights.
+    # and TT's OTC book): no offset - both outrights.
     {'legs': ('CA', 'HG'), 'kind': 'inter', 'basis': 'OUTRIGHT',
      'quote_scale': {'HG': 2204.62}, 'quote_unit': '$/t', 'leg_b': 'HG',
      'market_name': 'COMEX - LME copper: 2,204.62 x HG - CA, $/t'},
@@ -373,7 +373,7 @@ def active_month(month_code, product_row):
 def recognised_spread(code_a, code_b):
     """The catalogue's recognised-spread row for two product codes, or
     None. Always marked check_with_orient."""
-    # IBKR reports a TRADING CLASS (COIL for ICE Brent); the table uses
+    # TT reports a TRADING CLASS (COIL for ICE Brent); the table uses
     # the code the trader knows (BRN).
     def known(code):
         row = product(code)

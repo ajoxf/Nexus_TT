@@ -442,7 +442,7 @@ def analysis_risk(trips):
 
 
 def render(body, names=None, days=7.0, pair_key=None, now=None,
-           logo='', desk_name='NEXUS IB', pnl='show', link=None):
+           logo='', desk_name='NEXUS TT', pnl='show', link=None):
     """The whole report as one HTML page. `pnl`: one of PNL_MODES.
     `link(mode)`: this report's address in that mode, for the toolbar."""
     pnl = pnl if pnl in PNL_MODES else 'show'
@@ -545,7 +545,7 @@ def render(body, names=None, days=7.0, pair_key=None, now=None,
         if fee is None:
             return DASH
         # ~ : the desk's estimate, where the recorded fills are not recorded.
-        return ('' if str(t.get('fees_source', 'IBKR')).startswith('IBKR')
+        return ('' if str(t.get('fees_source', 'TT')).startswith('TT')
                 or pnl != 'show' else '~') + cash(fee, sign=False)
 
     def jcash(x, sign=True):
@@ -630,13 +630,13 @@ def render(body, names=None, days=7.0, pair_key=None, now=None,
     acct = body.get('account') or {}
     account_line = ''
     if acct.get('opening') is not None and not hide:
-        account_line = (f' · IBKR account: opening '
+        account_line = (f' · TT account: opening '
                         f'{cash(acct["opening"], sign=False)} → now '
                         f'{cash(acct.get("latest"), sign=False)} '
                         f'(the broker ledger)')
         rec = acct.get('reconcile') or {}
         if rec:
-            account_line += (f' · balance check: IBKR now '
+            account_line += (f' · balance check: TT now '
                              f'{cash(rec.get("ibkr_balance"), sign=False)} '
                              + ('✓' if rec.get('ok') else
                                 f'({cash(rec.get("gap"))} apart)'))
@@ -774,7 +774,7 @@ for the colours.</span></div>
 <main>
 <header class="head">
   <div class="brand">{logo}<div><div class="desk">{_e(desk_name)}</div>
-  <h1>Trading Report</h1><div class="sub">CME futures spread desk · IBKR prices, trades placed in TT</div></div></div>
+  <h1>Trading Report</h1><div class="sub">CME futures spread desk · TT prices, trades placed in TT</div></div></div>
   <div class="meta">{meta_html}</div>
 </header>
 {testing}<section class="tiles">{tiles}</section>
@@ -793,8 +793,8 @@ trade(s), newest first{account_line}</small></h2>{journal}{fee_line}</section>
 {excursion}
 <footer class="notes"><b>Net P&amp;L</b> is after every fee. <b>Fills</b>:
 how recorded filled leg A / leg B at the entry and the exit (M maker, T taker).
-<b>Fees</b>: what IBKR charged on the trade’s fills. <b>Account</b>: the
-IBKR account’s balance after the trade’s last fill, from IBKR’s own ledger
+<b>Fees</b>: what TT charged on the trade’s fills. <b>Account</b>: the
+TT account’s balance after the trade’s last fill, from TT’s own ledger
 (funding and transfers included). <b>Fees % of gross</b>:
 the fees as a share of what the spread move made (a dash where the move
 lost). <b>On margin</b>:
@@ -905,7 +905,7 @@ def _gross_periods(trips, monthly):
     return out
 
 
-def render_client(body, days=7.0, now=None, logo='', desk_name='NEXUS IB',
+def render_client(body, days=7.0, now=None, logo='', desk_name='NEXUS TT',
                   pnl='show', link=None):
     """The CLIENT's report: what the capital returned over the period,
     and how far it fell on the way. Nothing about what was traded, or
@@ -1101,7 +1101,7 @@ Funding is not included. Past results do not promise future ones.</footer>
 
 CSS = """
 @page { size: A4 landscape; margin: 9mm 9mm 11mm;
-  @bottom-left { content: "NEXUS IB \\2014  Trading Report"; font: 8px Segoe UI, Arial, sans-serif; color: #6b7280; }
+  @bottom-left { content: "NEXUS TT \\2014  Trading Report"; font: 8px Segoe UI, Arial, sans-serif; color: #6b7280; }
   @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8px Segoe UI, Arial, sans-serif; color: #6b7280; } }
 :root { --ink:#1f2933; --mute:#6b7280; --line:#d5dae1; --band:#f3f5f8;
   --navy:#16324f; --up:#127a3a; --down:#b42318; }

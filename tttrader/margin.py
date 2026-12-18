@@ -30,7 +30,7 @@ BASES = (OUTRIGHT, SPREAD_RATE, CREDIT_PCT)
 
 #: Where a figure came from. 'default' is the desk's starting table and
 #: is ALWAYS shown as "check with Orient" until the trader confirms it.
-SOURCES = ('Orient', 'CME', 'IBKR', 'default')
+SOURCES = ('Orient', 'CME', 'TT', 'default')
 
 #: After this many days a figure is called old on the screen.
 STALE_DAYS = 30

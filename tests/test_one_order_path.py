@@ -13,7 +13,7 @@ build:
    DEFINED in `tt_broker.py` only - the one broker.
 3. The wire's order ops (`order.submit`, `order.cancel`,
    `order.modify`) are written in `tt_bridge.py` only.
-4. No IB library and no IBKR order call anywhere: IBKR is not part of
+4. No IB library and no TT order call anywhere: TT is not part of
    this desk.
 5. In the C# bridge, the TT SDK's order classes appear in
    `ttbridge/Orders.cs` only - never beside the price code.

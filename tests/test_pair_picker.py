@@ -263,7 +263,7 @@ def test_CONTROL_a_pair_the_market_does_not_define_picks_from_history(leg):
 def test_the_oil_spreads_are_the_markets_own(a, b, leg_b, scale, name):
     """WTI - Brent and the RBOB - Brent crack, as the market quotes them:
     which leg is bought, 1 : 1, and RB read x 42 into $/bbl. ICE Brent is
-    found by IBKR's trading class (COIL) as well as its code (BRN)."""
+    found by TT's trading class (COIL) as well as its code (BRN)."""
     row = catalogue.recognised_spread(a, b)
     assert row['leg_b'] == leg_b and row['ratio'] == (1, 1)
     assert row['market_name'] == name

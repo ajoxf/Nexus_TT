@@ -1,11 +1,11 @@
 """The Pair check: everything about two contracts BEFORE they become a
-pair, read from IBKR - and the reasons saving is refused.
+pair, read from TT - and the reasons saving is refused.
 
 A wrong contract does not fail loudly. It quietly prices the wrong
 thing, and every signal after it is wrong. So before a pair exists the
 trader sees, for each leg: conId, local symbol, exchange, trading class,
 multiplier, tick and tick value, currency, hours and expiry; whether
-IBKR is streaming it (LIVE, or REFUSED in IBKR's words); the two legs'
+TT is streaming it (LIVE, or REFUSED in TT's words); the two legs'
 hours overlap; beta from history with correlation, half-life and the
 Engle-Granger p-value; whole-contract ratios; and whether one sigma of
 the spread clears the round trip.
@@ -63,7 +63,7 @@ def _wait_for_prices(leg, symbol, seconds):
 
 
 def _code(trading_class):
-    """The catalogue's code for an IBKR trading class (COIL -> BRN)."""
+    """The catalogue's code for an TT trading class (COIL -> BRN)."""
     row = catalogue.product(trading_class or '')
     return row['code'] if row else str(trading_class or '').upper()
 
@@ -71,8 +71,8 @@ def _code(trading_class):
 def check(leg, con_a, con_b, window_days=30, bar_min=15, cap=5,
           fee_a=None, fee_b=None, lots_a=None, lots_b=None, today=None,
           wait_sec=3.0, history=True):
-    """The Pair check for leg A = `con_a`, leg B = `con_b` (IBKR conIds),
-    on one price leg (the IBKR connection)."""
+    """The Pair check for leg A = `con_a`, leg B = `con_b` (TT conIds),
+    on one price leg (the TT connection)."""
     out = {'checks': [], 'refusals': [], 'legs': {}, 'ok': False}
     reports = {}
     for side, con in (('a', con_a), ('b', con_b)):
@@ -99,13 +99,13 @@ def check(leg, con_a, con_b, window_days=30, bar_min=15, cap=5,
     # -- what prices it ----------------------------------------------------
     for side, meta in (('A', a), ('B', b)):
         if not meta['contract_size']:
-            add('multiplier', 'FAIL', f'leg {side}: IBKR gave no multiplier '
+            add('multiplier', 'FAIL', f'leg {side}: TT gave no multiplier '
                                       f'- it cannot be priced')
         if not meta['tick_size']:
-            add('tick', 'FAIL', f'leg {side}: IBKR gave no tick size - it '
+            add('tick', 'FAIL', f'leg {side}: TT gave no tick size - it '
                                 f'cannot be priced')
         if not meta['currency']:
-            add('currency', 'FAIL', f'leg {side}: IBKR gave no currency')
+            add('currency', 'FAIL', f'leg {side}: TT gave no currency')
         state = (meta['feed'] or {}).get('state')
         if state == 'LIVE':
             add('market data', 'PASS', f"leg {side} {meta['local_symbol']}: "

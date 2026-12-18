@@ -1,9 +1,9 @@
 @echo off
-REM  NEXUS IB - EDGE REPORT. Double-click to test every enabled pair:
-REM  its Algo replayed over the last 30 days of IBKR candles, then the
+REM  NEXUS TT - EDGE REPORT. Double-click to test every enabled pair:
+REM  its Algo replayed over the last 30 days of TT candles, then the
 REM  same trades entered at random, both halves of the window, how fast
 REM  the spread reverts and whether the pair holds on a year of daily
-REM  bars. IB Gateway / TWS must be logged in. Nothing is ever sent.
+REM  bars. the TT bridge must be logged in. Nothing is ever sent.
 REM
 REM  The report opens in the browser; it is also kept in reports\.
 REM  Plain ASCII on purpose.
@@ -11,7 +11,7 @@ REM  Plain ASCII on purpose.
 setlocal
 chcp 65001 >nul
 set "PYTHONIOENCODING=utf-8"
-title NEXUS IB - edge report
+title NEXUS TT - edge report
 cd /d "%~dp0"
 
 set "PY="

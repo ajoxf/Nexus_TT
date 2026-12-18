@@ -180,7 +180,7 @@ def test_CONTROL_a_pair_holding_a_recorded_trade_is_not_rolled(client,
         'enabled', True) is not False
 
 
-def test_a_save_asks_IBKR_for_no_history(client):
+def test_a_save_asks_TT_for_no_history(client):
     """On a live Gateway the save re-ran the whole Pair check, 30 days of
     history included, and the button said nothing for over a minute. A
     save re-checks what can refuse a pair - not the history. The control:

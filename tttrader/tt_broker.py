@@ -466,7 +466,8 @@ class TTBroker:
                 return OrderResult(False, error=f'TT bridge: {exc}')
             if order_id:
                 self.ledger['ords'][str(order_id)] = {
-                    'ticket': ticket, 'entry': 'open', 'comment': comment}
+                    'ticket': ticket, 'entry': 'open', 'comment': comment,
+                    'order_type': 'market'}
             if filled > 0:
                 self.ledger['positions'][str(ticket)] = {
                     'symbol': symbol, 'side': side.value, 'volume': filled,
@@ -527,7 +528,7 @@ class TTBroker:
             if order_id:
                 self.ledger['ords'][str(order_id)] = {
                     'ticket': int(ticket), 'entry': 'close',
-                    'comment': comment}
+                    'comment': comment, 'order_type': 'market'}
             if filled > 0:
                 p['volume'] -= filled
                 if p['volume'] <= 1e-12:
@@ -587,7 +588,7 @@ class TTBroker:
                 'placed_at': self.clock()}
             self.ledger['ords'][str(answer['order_id'])] = {
                 'ticket': ticket, 'entry': 'close' if position_ticket
-                else 'open', 'comment': comment}
+                else 'open', 'comment': comment, 'order_type': 'limit'}
             self._save_ledger()
             return {'ok': True, 'ticket': ticket, 'price': price}
 
@@ -757,13 +758,20 @@ class TTBroker:
 
     def order_log(self, hours=24):
         """TT's fills of the last `hours`, ours marked: the journal's
-        source. None when TT could not be read."""
+        source, in the row shape W3's journal reads (`Store.record_fills`)
+        and no richer. Stamped on the BROKER's clock (the exchange's,
+        as every other broker time on this desk), with the offset beside
+        it. None when TT could not be read - unknown, not "nothing"."""
         try:
             rows = self.bridge.fills(self.clock() - hours * 3600.0)
         except Exception:
             rows = None
         if rows is None:
             return None
+        try:
+            offset = float(self.server_time_offset_sec() or 0.0)
+        except Exception:
+            offset = 0.0
         out = []
         for row in rows:
             tag = str(row.get('tag') or '')
@@ -772,17 +780,31 @@ class TTBroker:
             if ours:
                 head = tag[len(TAG_PREFIX):].split(' ', 1)[0]
                 ticket = int(head) if head.isdigit() else None
-            entry = (self.ledger['ords'].get(str(row.get('order_id')))
-                     or {}).get('entry')
-            out.append({'deal': row.get('fill_id'),
-                        'order': row.get('order_id'),
-                        'ticket': ticket, 'position_ticket': ticket,
-                        'symbol': row.get('key'), 'side': row.get('side'),
-                        'volume': float(row.get('qty') or 0.0),
-                        'price': row.get('price'), 'time': row.get('time'),
-                        'fee': row.get('fee'), 'entry': entry,
-                        'comment': tag, 'is_ours': ours,
-                        'magic': ours})
+            order = self.ledger['ords'].get(str(row.get('order_id'))) or {}
+            if order.get('ticket') is not None:
+                ticket = order['ticket']
+            qty = float(row.get('qty') or 0.0)
+            at = row.get('time')
+            fee = row.get('fee')
+            out.append({
+                'order_id': str(row.get('order_id') or ''),
+                'deal_id': str(row.get('fill_id') or ''),
+                'symbol': row.get('key'), 'inst_type': 'DEAL',
+                'side': str(row.get('side') or '').lower(),
+                'pos_side': order.get('entry'),
+                'order_type': order.get('order_type') or (
+                    'manual' if not ours else None),
+                'quantity': qty, 'fill_qty': qty,
+                'fill_price': row.get('price'),
+                # TT gives the fill's fee where it gives one; nothing is
+                # split out of it, and a fee TT did not give is None.
+                'commission': None, 'swap': None, 'fee': fee,
+                'fee_ccy': row.get('fee_ccy'), 'pnl': None,
+                'state': 'filled',
+                'filled_at': None if at is None
+                else int((float(at) + offset) * 1000),
+                'position_id': ticket, 'magic': ours, 'is_bot': ours,
+                'comment': tag, 'server_offset_sec': offset})
         return out
 
 

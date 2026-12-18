@@ -77,7 +77,7 @@ def test_the_month_table_is_each_months_median_with_its_day_count():
 # -- which days count -------------------------------------------------------
 
 class Broker:
-    """Two products, months as IBKR lists them, daily bars by conId."""
+    """Two products, months as TT lists them, daily bars by conId."""
 
     account = type('Account', (), {'name': 'ib'})()
 
@@ -213,7 +213,7 @@ def test_history_requests_are_paced_and_expired_months_come_from_disk(
     assert waits == []
 
 
-def test_a_contract_IBKR_returns_nothing_for_is_said():
+def test_a_contract_TT_returns_nothing_for_is_said():
     broker = _book()
     broker.bars = {}
     out = pairhistory.read({'ib': Leg(broker)}, Pair('3', '13'), months=6,
@@ -322,12 +322,12 @@ def test_today_s_beta_is_applied_without_reading_again(desk):
     two = coordinator.pair_history(pair.key)
     assert len(calls) == asked
     assert two['median'] != pytest.approx(one['median'])
-    # CONTROL: Load (refresh) reads IBKR again.
+    # CONTROL: Load (refresh) reads TT again.
     coordinator.pair_history(pair.key, refresh=True)
     assert len(calls) == 2 * asked
 
 
-# -- kept on disk: a restart asks IBKR nothing ------------------------------
+# -- kept on disk: a restart asks TT nothing ------------------------------
 
 def _counting(sim):
     calls = []
@@ -346,7 +346,7 @@ def _restart(coordinator, sim):
     return again
 
 
-def test_a_restart_shows_the_kept_history_without_asking_IBKR(desk,
+def test_a_restart_shows_the_kept_history_without_asking_TT(desk,
                                                               tmp_path):
     coordinator, pair, sim = desk
     settings = coordinator.config.settings

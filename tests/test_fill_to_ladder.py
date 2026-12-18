@@ -1,7 +1,7 @@
 """A fill is filed under the ladder whose position it belongs to - by
 ticket, not by symbol.
 
-On IBKR one account carries every ladder, and one instrument (say
+On TT one account carries every ladder, and one instrument (say
 BTC-USDT-SWAP) is a leg of several. Matching by symbol filed a fill
 under whichever ladder came first in the config.
 """

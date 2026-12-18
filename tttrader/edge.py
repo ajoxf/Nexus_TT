@@ -21,7 +21,7 @@ separate a signal from luck, per pair, and answers each in numbers:
    spread on the replay's candles against the band's memory and the
    time trades are held. A band of 5 hours on a spread that takes 5
    days to come back is measuring noise.
-6. **Is the pair stable?** On daily bars over the longer history IBKR
+6. **Is the pair stable?** On daily bars over the longer history TT
    gives: beta in each half, the Engle-Granger cointegration p-value,
    the daily half-life. Stationarity is the Dickey-Fuller statistic
    against its published critical values, computed here - no library.

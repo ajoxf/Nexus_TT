@@ -9,7 +9,7 @@ spread is B - beta x A:
     CL Feb27-Mar27 (Calendar)            CL Feb27 - CL Mar27
 
 The month is the CONTRACT month (Feb27 = 202702), matched against
-IBKR's own `contract_month` for that product - never typed as a conId.
+TT's own `contract_month` for that product - never typed as a conId.
 A crack's x42 is not set here: the Pair check offers the market's scale
 for a spread it recognises, as it does for a pair picked by hand.
 """
@@ -72,8 +72,8 @@ def parse(text):
 
 
 def pick(rows, month):
-    """The row of IBKR's listed months whose contract month is `month`
-    (YYYYMM), or None. IBKR's `contract_month` first; a row without one
+    """The row of TT's listed months whose contract month is `month`
+    (YYYYMM), or None. TT's `contract_month` first; a row without one
     is matched on its local symbol's month code and year digit."""
     for row in rows:
         if str(row.get('contract_month') or '')[:6] == month:

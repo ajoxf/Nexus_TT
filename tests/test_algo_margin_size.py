@@ -35,7 +35,7 @@ def test_size_by_is_qty_unless_asked_and_checked():
 def _coordinator(config, legs, per_qty):
     coordinator = Coordinator(config, legs, sleep=lambda s: None)
     coordinator.margin_detail = lambda pair, side=None: {
-        'money': per_qty, 'source': 'IBKR'}
+        'money': per_qty, 'source': 'TT'}
     return coordinator
 
 

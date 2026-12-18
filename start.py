@@ -3,14 +3,14 @@
     py -3.11 start.py
 
 It brings up everything: the web UI and the engine, which reads PRICES
-from Interactive Brokers (IB Gateway or TWS, running and logged in on
+from Trading Technologies (the TT bridge, running and logged in on
 this PC). Nothing here sends an order: the trader places every one in TT.
 Three things make it the only file anyone has to run.
 
 **It starts the UI FIRST, even with nothing configured.** A fresh
-install has no price source, and IBKR's connection is entered ON THE
+install has no price source, and TT's connection is entered ON THE
 SCREEN (the Exchanges page) - into `.env`, never into a file anyone edits
-by hand. No IBKR password exists anywhere in this program. A launcher that exits with "no accounts configured" leaves the
+by hand. No TT password exists anywhere in this program. A launcher that exits with "no accounts configured" leaves the
 operator with nowhere to enter them.
 
 **It watches the config and restarts what changed.** Accounts, symbols
@@ -346,13 +346,13 @@ def _utf8_console():
 
 def main():
     _utf8_console()
-    parser = argparse.ArgumentParser(description='NEXUS IB launcher')
+    parser = argparse.ArgumentParser(description='NEXUS TT launcher')
     parser.add_argument('--config', default='config.json')
     parser.add_argument('--status', default='status.json')
     parser.add_argument('--commands', default='commands.jsonl')
     parser.add_argument('--results', default='results.json')
     parser.add_argument('--db', default='tttrader.db')
-    parser.add_argument('--web-port', type=int, default=8010)
+    parser.add_argument('--web-port', type=int, default=8030)
     parser.add_argument('--host', default='127.0.0.1',
                         help='the UI has no password — leave this on '
                              'localhost and reach it through a tunnel')
@@ -491,7 +491,7 @@ def main():
                 engine.restart()
                 if not engine.children:
                     print('[launcher] no price source is configured yet. '
-                          f'Add IBKR on the Exchanges page at {url} — the '
+                          f'Add TT on the Exchanges page at {url} — the '
                           f'engine starts itself as soon as it is saved.')
 
             engine.supervise()
@@ -517,7 +517,7 @@ def main():
 
 
 class Engine:
-    """The engine process: the coordinator, which reads IBKR's prices."""
+    """The engine process: the coordinator, which reads TT's prices."""
 
     def __init__(self, args):
         self.args = args

@@ -2,7 +2,7 @@
 contracts only.
 
 Every number here is a daily close of a contract that actually traded,
-read from IBKR. No continuous or roll-adjusted series is used: a
+read from TT. No continuous or roll-adjusted series is used: a
 back-adjusted series shifts old prices by the roll gaps, and a spread
 built from it is not a price anyone could have traded.
 
@@ -20,7 +20,7 @@ How the history is put together:
   today.
 - The spread is B - beta x A, with TODAY's beta on every day, in the
   quoted units (a leg read x 42 is x 42 here too).
-- IBKR keeps expired futures for about two years, so that is as far back
+- TT keeps expired futures for about two years, so that is as far back
   as this goes; the span is always said.
 
 `summary` is pure arithmetic and states its definitions: the percentile
@@ -133,7 +133,7 @@ def read(legs, pair, months, roll_days, now, store=None, gap_sec=0.0,
     if not days:
         why = '; '.join(f"{s['a']}: {s['source_a']}, {s['b']}: "
                         f"{s['source_b']}" for s in out_segs[-2:])
-        return {'ok': False, 'reason': f'IBKR returned no daily bars both '
+        return {'ok': False, 'reason': f'TT returned no daily bars both '
                                        f'legs share ({why})'}
     return {'ok': True, 'days': days, 'segments': out_segs, 'note': note,
             'asked': asked}

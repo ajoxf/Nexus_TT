@@ -156,7 +156,7 @@ def test_without_capital_the_client_report_says_so():
 
 
 def _full(units=34.107, n=12):
-    """A realistic period: maker / taker fills and fees from IBKR, the
+    """A realistic period: maker / taker fills and fees from TT, the
     extremes of every trade, the account balance as the capital."""
     rows, fills, deal = [], [], 0
     for i in range(n):
@@ -414,7 +414,7 @@ def test_the_report_carries_the_ibkr_accounts_balance_after_each_trade():
     page = report.render(body, {'ethbtc': 'ETH vs BTC'}, 7, None,
                          1_700_100_000)
     assert '<th>Account</th>' in page and '<td class="acct">$' in page
-    assert 'IBKR account: opening' in page
+    assert 'TT account: opening' in page
     hidden = report.render(body, {'ethbtc': 'ETH vs BTC'}, 7, None,
                            1_700_100_000, pnl='hide')
     assert '<th>Account</th>' not in hidden

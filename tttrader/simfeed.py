@@ -1,10 +1,11 @@
 """A SIMULATED price feed: CME futures that move, for the demo and the
-tests. It stands where `ib_feed.IBFeed` stands and answers the same
-questions, so the whole desk runs on it with no IB Gateway.
+tests. It answers the same price and contract questions as the TT
+bridge (`tt_bridge.BridgeClient`), so the desk's tools run on it with no
+TT.
 
 It is labelled SIM everywhere it shows. Its contracts use the real
 multipliers, ticks and magnifiers of the products they are named after,
-and fake conIds (900000+) that no real IBKR contract has. Its prices are
+and fake conIds (900000+) that no real TT contract has. Its prices are
 a seeded random walk: products in one group (metals, energy, grains...)
 share a driver, so pairs such as GC / SI and CL / HO behave like the
 related markets they are named after, and calendar months share their
@@ -33,7 +34,7 @@ SPECS = {
     'HE': (40000, 100, 0.025, 57.625, 0.018),
     'ALI': (25, 1, 0.25, 2650.0, 0.012),
     'MHG': (2500, 1, 0.0005, 4.15, 0.014),
-    # IBKR's LME OTC futures, USD a tonne (nickel 6 t, tin 5 t).
+    # TT's LME OTC futures, USD a tonne (nickel 6 t, tin 5 t).
     'CA': (25, 1, 0.50, 9150.0, 0.014), 'AH': (25, 1, 0.50, 2650.0, 0.012),
     'ZSLME': (25, 1, 0.50, 2900.0, 0.015),
     'PB': (25, 1, 0.50, 2000.0, 0.013), 'NI': (6, 1, 5.0, 15500.0, 0.020),
@@ -69,7 +70,7 @@ SPECS = {
     '6A': (100000, 1, 0.00005, 0.6510, 0.006),
 }
 
-#: Globex hours, as IBKR's tradingHours reads for most CME products.
+#: Globex hours, as TT's tradingHours reads for most CME products.
 GLOBEX_HOURS = '1700-1600 CT, Sunday to Friday, daily break 16:00-17:00 CT'
 
 CON_ID_BASE = 900000
@@ -78,11 +79,11 @@ EXPIRED_BASE = 50_000_000
 
 
 def globex_hours(today, open_='1700', close='1600', days=10):
-    """IBKR's tradingHours string for CME Globex from `today`: Sunday
+    """TT's tradingHours string for CME Globex from `today`: Sunday
     17:00 to Friday 16:00 CT, with the daily 16:00-17:00 break, Saturday
     closed. ('0830', '1315') gives the liquid (pit) hours instead."""
     parts = []
-    # From YESTERDAY, as IBKR lists it: the session under way now (an
+    # From YESTERDAY, as TT lists it: the session under way now (an
     # evening open) began the day before.
     for i in range(-1, days):
         day = today + datetime.timedelta(days=i)
@@ -333,7 +334,7 @@ class SimFeed:
         return out[:limit]
 
     def contract_months(self, ib_symbol, exchange=None, trading_class=None):
-        """Every listed month of a product, as IBKR's reqContractDetails
+        """Every listed month of a product, as TT's reqContractDetails
         with no month would answer: (contracts, None) or ([], why)."""
         found = [dict(c) for c in self.contracts.values()
                  if c['symbol'] == str(ib_symbol).upper()
@@ -355,7 +356,7 @@ class SimFeed:
     def all_months(self, ib_symbol, exchange=None, trading_class=None,
                    back_months=30):
         """The listed months AND the expired ones of the last
-        `back_months`, as IBKR answers with includeExpired."""
+        `back_months`, as TT answers with includeExpired."""
         live = [c for c in self.contracts.values()
                 if c['symbol'] == str(ib_symbol).upper()
                 and (exchange is None or c['exchange'] == exchange)

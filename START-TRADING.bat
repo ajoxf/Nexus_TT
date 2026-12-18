@@ -1,6 +1,6 @@
 @echo off
-REM  NEXUS IB - futures spread signals. Double-click this to start the desk.
-REM  It reads prices from IB Gateway / TWS and never sends an order:
+REM  NEXUS TT - futures spread signals. Double-click this to start the desk.
+REM  It reads prices from the TT bridge and never sends an order:
 REM  every trade is placed by hand in TT and RECORDED here.
 REM
 REM  It does the whole start: finds a Python, brings the dependencies up
@@ -27,13 +27,13 @@ REM  turns anything else into mojibake in the one message that matters.
 setlocal
 chcp 65001 >nul
 set "PYTHONIOENCODING=utf-8"
-title NEXUS IB - futures spread signals
+title NEXUS TT - futures spread signals
 cd /d "%~dp0"
 color 0F
 
 echo.
 echo   =====================================================
-echo     NEXUS IB - futures spread signals - starting up
+echo     NEXUS TT - futures spread signals - starting up
 echo   =====================================================
 echo.
 
@@ -147,11 +147,11 @@ if errorlevel 1 (
   echo       installed are complete, so carrying on.
 )
 
-REM --- 4. IBKR ------------------------------------------------------------
-REM  IB Gateway (or TWS) must be running and logged in on this PC, with
+REM --- 4. TT ------------------------------------------------------------
+REM  the TT bridge must be running and logged in on this PC, with
 REM  the API enabled, "Read-Only API" ticked and 127.0.0.1 trusted. The
 REM  connection is set on the Exchanges page (it goes to .env), and its
-REM  Test button says what answered. No IBKR password is kept here.
+REM  Test button says what answered. No TT password is kept here.
 
 
 REM --- 5. The safety tests ---------------------------------------------

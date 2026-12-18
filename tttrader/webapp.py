@@ -1,9 +1,9 @@
 """The web process: it renders, and it asks. It never trades.
 
-The browser talks to this Flask app; trades are RECORDED by the
-coordinator, which is the only process holding the price feed. Nothing
-on this desk sends an order: the trader places every one in TT. Everything the
-UI shows comes from the coordinator's status snapshot, and everything
+The browser talks to this Flask app; orders are sent by the
+coordinator, which is the only process holding the TT broker (and
+`tt_broker.py` is the only module that sends one). Everything the UI
+shows comes from the coordinator's status snapshot, and everything
 it does goes out as a command through `commands.py` — which is executed
 once and never replayed.
 
@@ -13,7 +13,8 @@ Two rules from the spec shape the endpoints here:
   system deadlocks: the coordinator will not start until the symbols
   are right, and these are the tools for finding out. So the account
   and contract endpoints open a short-lived connection of their own to
-  IB Gateway / TWS (with a different client ID from the engine's).
+  the Nexus TT bridge - prices and contracts only, never wrapped in the
+  broker, so nothing here can send an order.
 - **Never send the operator to a log for a decision already made.** A
   refusal carries the broker's — or the config's — own words, in the
   response body, for the panel to print.
@@ -240,7 +241,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
             logging.error('the fills could not be read: %s', e)
             return []
 
-    def ibkr_net(db, positions, now):
+    def desk_net(db, positions, now):
         """(positions, their recorded fills, no ledger). A recorded trade
         is net of the commission and fees ENTERED for its pair; there is
         no broker ledger to re-price it from."""
@@ -683,18 +684,15 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
         names = {key: (pair or {}).get('name') or key
                  for key, pair in (raw.get('pairs') or {}).items()}
         body = slippage.report(positions, window=window, names=names)
-        # Where the prices came from: IBKR, and which app answered.
+        # Which broker filled them: TT, and its environment.
         body['account_info'] = {
-            name: {'login': None,
-                   'broker': ('IBKR ' + str((info or {}).get('app') or ''))
-                   .strip()}
+            name: {'login': (info or {}).get('login'),
+                   'broker': (info or {}).get('server') or 'TT'}
             for name, info in (snapshot.get('accounts') or {}).items()}
-        # The journal over the SAME window, as the check on coverage.
-        # Recorded fills are stamped in UTC (server offset 0) - W3 shifted
-        # this window by an MT5 broker's clock, which on this desk moved
-        # it off the fills for part of every day and failed the start-up
-        # tests at those hours.
-        shift = 0.0
+        # The journal over the SAME window, on the broker's stamps, as
+        # the check on coverage: positions we know about against deals
+        # the account actually saw (W3).
+        shift = (offset or 0) * 1000.0
         from_ms = None if window['from'] is None else \
             (window['from'] * 1000.0 + shift)
         try:
@@ -703,7 +701,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
         except Exception as e:                    # a journal mid-write
             logging.error('the journal could not be counted: %s', e)
             body['journal'] = None
-        # Maker or taker is a broker's answer; a recorded trade has none.
+        # Maker or taker: TT does not say, so it is not measured.
         body['fill_quality'] = None
         return body, None
 
@@ -726,7 +724,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
         start = None if days <= 0 else now - days * 86400.0
         positions = db.positions_between(start, None, pair_key=pair_key)
         # Net P&L on the fees entered for Orient.
-        positions, fills, bills = ibkr_net(db, positions, now)
+        positions, fills, bills = desk_net(db, positions, now)
         events = db.events_between(('algo_signal', 'algo_order'), start)
         if pair_key:
             events = [e for e in events if e.get('pair_key') == pair_key]
@@ -785,7 +783,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
                 pair_key=pair_key)
                 if p.get('closed_at') is not None
                 and (start is None or p['closed_at'] >= start)]
-            closed, _fills, _bills = ibkr_net(db, closed, now)
+            closed, _fills, _bills = desk_net(db, closed, now)
             # The CLIENT sees the track record only: the testing period
             # is not theirs to be shown.
             since = track_record_since(raw)
@@ -877,7 +875,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
         start = None if days <= 0 else now - days * 86400.0
         positions = db.positions_between(start, None, pair_key=pair_key)
         # Net P&L on the fees entered for Orient.
-        positions, fills, bills = ibkr_net(db, positions, now)
+        positions, fills, bills = desk_net(db, positions, now)
         events = db.events_between(('algo_signal', 'algo_order'), start)
         if pair_key:
             events = [e for e in events if e.get('pair_key') == pair_key]
@@ -1029,7 +1027,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
             except Exception as e:                # a journal mid-write
                 logging.error('closing price of %s: %s', position_id, e)
                 exits[leg] = None
-        # WHAT IBKR FILLED: each leg's own fills, open and close - the
+        # WHAT TT FILLED: each leg's own fills, open and close - the
         # prices, P&L and fees the exit message reports.
         ibkr = None
         try:
@@ -1140,7 +1138,10 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
 
     # -- the price source, which must work with the engine down ----------
 
-    def ib_rows(raw):
+    #: TT's environments, as the TT .NET SDK names them.
+    TT_ENVIRONMENTS = ('ProdSim', 'UatCert', 'ProdLive')
+
+    def tt_rows(raw):
         out = []
         for name, account in (raw.get('accounts') or {}).items():
             parsed = cfg.AccountConfig.from_dict(name, account or {})
@@ -1149,58 +1150,69 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
 
     @app.get('/api/accounts')
     def api_accounts():
-        """The price source(s): IBKR's app, host, port and client ID
-        (from .env), or the simulator. No password exists to show."""
+        """The TT account: where the Nexus TT bridge listens, the TT
+        environment, and whether `.env` holds an app key - never the
+        key itself. Or the simulator, for the demo."""
         raw = cfg.load_raw(config_path)
-        return jsonify({'accounts': ib_rows(raw),
-                        'defaults': {'GATEWAY': {'live': 4001, 'paper': 4002},
-                                     'TWS': {'live': 7496, 'paper': 7497}}})
+        return jsonify({'accounts': tt_rows(raw),
+                        'defaults': {'port': cfg.AccountConfig.DEFAULT_PORT,
+                                     'environments': list(TT_ENVIRONMENTS)}})
 
     @app.post('/api/accounts/<path:name>')
     def api_save_account(name):
-        """IBKR's connection: IB_APP, IB_HOST, IB_PORT (blank = the app's
-        default), IB_CLIENT_ID, IB_PAPER - into .env, never a password.
-        `exchange` SIM adds the simulator instead."""
+        """The bridge's TT_BRIDGE_HOST / TT_BRIDGE_PORT, TT_ENVIRONMENT
+        and TT_ACCOUNT - into .env. The app key is put in .env by hand
+        and is never sent here. `exchange` SIM adds the simulator."""
         payload = request.get_json(silent=True) or {}
         raw = cfg.load_raw(config_path)
         raw.setdefault('accounts', {})
+        others = [n for n, a in raw['accounts'].items()
+                  if n != name and str((a or {}).get('exchange') or 'TT')
+                  .upper() != 'SIM']
+        exchange = str(payload.get('exchange') or
+                       (raw['accounts'].get(name) or {}).get('exchange')
+                       or 'TT').upper()
+        exchange = 'SIM' if exchange == 'SIM' else 'TT'
+        if exchange == 'TT' and others:
+            return jsonify({'ok': False, 'error':
+                            f'there is one TT account, and it is '
+                            f'{others[0]} - edit that one'}), 400
+        for secret in ('app_key', 'secret', 'api_key', 'password'):
+            if payload.get(secret):
+                return jsonify({'ok': False, 'error':
+                                'the TT app key goes in .env by hand '
+                                '(TT_APP_KEY) - never through this page'}), \
+                    400
         account = raw['accounts'].setdefault(name, {})
-        exchange = str(payload.get('exchange') or account.get('exchange')
-                       or 'IBKR').upper()
-        account['exchange'] = 'SIM' if exchange == 'SIM' else 'IBKR'
+        account['exchange'] = exchange
         env_path = os.path.join(os.path.dirname(
             os.path.abspath(config_path)) or '.', '.env')
-        if account['exchange'] == 'IBKR':
-            app_name = str(payload.get('app') or '').strip().upper()
-            if app_name and app_name not in ('GATEWAY', 'TWS'):
-                return jsonify({'ok': False, 'error': 'the app is GATEWAY or '
-                                                      'TWS'}), 400
+        if exchange == 'TT':
             port = str(payload.get('port') or '').strip()
             if port and not port.isdigit():
                 return jsonify({'ok': False, 'error': 'the port is a number '
-                                                      '- or blank for the '
-                                                      'app\'s default'}), 400
-            client = str(payload.get('client_id') or '').strip()
-            if client and not client.isdigit():
-                return jsonify({'ok': False, 'error': 'the client ID is a '
-                                                      'whole number'}), 400
+                                                      '- or blank for '
+                                                      f'{cfg.AccountConfig.DEFAULT_PORT}'}), 400
             host = str(payload.get('host') or '').strip()
             if host and not re.match(r'^[A-Za-z0-9.\-:]+$', host):
                 return jsonify({'ok': False, 'error': 'the host is a name or '
                                                       'an address, like '
                                                       '127.0.0.1'}), 400
-            for key, value in (('IB_APP', app_name), ('IB_HOST', host),
-                               ('IB_PORT', port), ('IB_CLIENT_ID', client)):
-                if key in ('IB_APP', 'IB_CLIENT_ID') and not value:
-                    continue
-                if key in ('IB_HOST', 'IB_PORT') and key.lower()[3:] \
-                        not in payload:
-                    continue
-                cfg.write_env_value(env_path, key, value)
-            if 'paper' in payload:
-                cfg.write_env_value(env_path, 'IB_PAPER',
-                                    'true' if payload.get('paper')
-                                    else 'false')
+            env = str(payload.get('environment') or '').strip()
+            if env and env not in TT_ENVIRONMENTS:
+                return jsonify({'ok': False, 'error': 'the environment is '
+                                + ', '.join(TT_ENVIRONMENTS)}), 400
+            login = str(payload.get('tt_account') or '').strip()
+            if login and not re.match(r'^[A-Za-z0-9_.\-]+$', login):
+                return jsonify({'ok': False, 'error': 'the TT account is '
+                                                      'its name as TT shows '
+                                                      'it'}), 400
+            for key, field, value in (('TT_BRIDGE_HOST', 'host', host),
+                                      ('TT_BRIDGE_PORT', 'port', port),
+                                      ('TT_ENVIRONMENT', 'environment', env),
+                                      ('TT_ACCOUNT', 'tt_account', login)):
+                if field in payload:
+                    cfg.write_env_value(env_path, key, value)
         cfg.save_raw(config_path, raw)
         return jsonify({'ok': True, 'account': name,
                         'exchange': account['exchange'],
@@ -1238,31 +1250,27 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
 
     def no_account(name):
         return jsonify({'ok': False,
-                        'error': f"no price source '{name}' - add IBKR on "
+                        'error': f"no TT account '{name}' - add it on "
                                  f"the Exchanges page"}), 404
 
     @app.get('/api/accounts/<path:name>/test')
     @app.get('/api/accounts/<path:name>/connect')
     def api_test_account(name):
-        """What answered: which app, its server version, live or paper,
-        the market-data farms. Nothing on the configured port: tries the
-        other app's defaults and SAYS what it found - never switches."""
+        """Did the Nexus TT bridge answer, on which TT environment and
+        account - and is there an app key in .env."""
         account = account_config(name)
         if account is None:
             return no_account(name)
         checklist = diagnostics.Checklist()
-        found = diagnostics.check_ibkr(checklist, name, account,
-                                       open_feed=open_feed,
-                                       probe=app.config.get('IB_PROBE'))
+        diagnostics.check_tt(checklist, name, account, open_feed=open_feed)
         result = checklist.result()
         return jsonify(dict(result, account=name, connected=result['ok'],
-                            found=found,
                             problems=[c['message'] for c in result['checks']
                                       if c['status'] == 'FAIL']))
 
     @app.get('/api/connection')
     def api_connection():
-        """Is the SYSTEM connected - plainly, in one answer: IBKR
+        """Is the SYSTEM connected - plainly, in one answer: TT
         answering, the engine up, and prices arriving."""
         raw = cfg.load_raw(config_path)
         snapshot = status()
@@ -1274,12 +1282,12 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
             accounts.append({'account': name,
                              'connected': bool(row.get('connected')),
                              'word': row.get('word') or 'DISCONNECTED',
-                             'lines': row.get('lines')})
+                             'environment': row.get('environment')})
             if not row.get('connected'):
-                blockers.append(f'{name}: DISCONNECTED - is IB Gateway / '
-                                f'TWS running and logged in?')
+                blockers.append(f'{name}: DISCONNECTED - is the Nexus TT '
+                                f'bridge running, and logged in to TT?')
         if not accounts:
-            blockers.append('no price source is configured yet')
+            blockers.append('no TT account is configured yet')
         if snapshot.get('engine') != 'up':
             blockers.append(snapshot.get('engine_note') or
                             'the coordinator is not running')
@@ -1308,13 +1316,13 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
             'engine': snapshot.get('engine'),
             'broker_clock': snapshot.get('broker_clock'),
             'blockers': blockers,
-            'summary': ('Connected — IBKR answering and prices arriving. '
-                        'The Algo signals; every trade is placed in TT.'
+            'summary': ('Connected — TT answering, trading allowed, and '
+                        'prices arriving. You can trade.'
                         if not blockers else
                         'Not ready: ' + blockers[0]),
         })
 
-    # -- the pair picker: contracts picked from IBKR, never typed ----------
+    # -- the pair picker: contracts picked from TT, never typed ----------
 
     _feeds = {}
     _feeds_lock = threading.Lock()
@@ -1322,11 +1330,11 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
     def shared_feed():
         """The web process's own connection to the price source, kept
         open between requests (a picker asks many questions). The first
-        configured source; under the engine's client ID + 1."""
+        configured TT account, as a second client of the bridge."""
         raw = cfg.load_raw(config_path)
         names = list((raw.get('accounts') or {}))
         if not names:
-            return None, 'no price source - add IBKR on the Exchanges page'
+            return None, 'no TT account - add it on the Exchanges page'
         name = names[0]
         with _feeds_lock:
             leg = _feeds.get(name)
@@ -1346,8 +1354,8 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
                 except Exception:
                     pass
                 _feeds.pop(name, None)
-                return None, (f'IBKR did not answer ({error}) - is IB '
-                              f'Gateway / TWS running and logged in?')
+                return None, (f'TT did not answer ({error}) - is the Nexus '
+                              f'TT bridge running, and logged in to TT?')
             _feeds[name] = leg
             return leg, None
 
@@ -1436,7 +1444,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
         sent, failed = [], []
         for chat in sorted(bot.allowed):
             try:
-                bot.send(chat, 'NEXUS IB: Telegram is connected. Alerts '
+                bot.send(chat, 'NEXUS TT: Telegram is connected. Alerts '
                                'and the desk menu come here. Nothing here '
                                'places an order.')
                 sent.append(chat)
@@ -1456,8 +1464,8 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
 
     @app.get('/api/contracts')
     def api_contracts():
-        """Every listed month of one product, from IBKR, sorted by
-        expiry, with today's volume and open interest where IBKR gives
+        """Every listed month of one product, from TT, sorted by
+        expiry, with today's volume and open interest where TT gives
         them and the liquid month marked."""
         from . import catalogue, pairbuild
         symbol = (request.args.get('symbol') or '').strip()
@@ -1492,7 +1500,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
     @app.get('/api/tt_spread')
     def api_tt_spread():
         """A TT spread's name ('Feb27 RB-CL Crack') -> its two contracts
-        from IBKR, leg B the one bought. Nothing is saved."""
+        from TT, leg B the one bought. Nothing is saved."""
         from . import catalogue, ttnames
         read = ttnames.parse(request.args.get('q'))
         if read.get('error'):
@@ -1519,7 +1527,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
                 label = (list(ttnames.MONTHS)[int(month[4:]) - 1].title()
                          + month[2:4])
                 return jsonify({'ok': False, 'error':
-                                f"IBKR lists no {product['code']} "
+                                f"TT lists no {product['code']} "
                                 f"contract for {label}"}), 404
             row = dict(row)
             row.pop('_base', None)
@@ -1545,7 +1553,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
             con_a, con_b = int(payload.get('a')), int(payload.get('b'))
         except (TypeError, ValueError):
             return jsonify({'ok': False, 'error': 'pick both legs from '
-                                                  'IBKR first'}), 400
+                                                  'TT first'}), 400
         leg, error = shared_feed()
         if leg is None:
             return jsonify({'ok': False, 'error': error}), 503
@@ -1588,7 +1596,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
                                  fee_b=fee_b, lots_a=lots_a, lots_b=lots_b,
                                  wait_sec=1.0, history=False)
         raw = cfg.load_raw(config_path)
-        account = next(iter(raw.get('accounts') or {}), 'ibkr')
+        account = next(iter(raw.get('accounts') or {}), 'tt')
         scales = {}
         for leg in ('a', 'b'):
             value = payload.get('scale_' + leg)
@@ -1601,7 +1609,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
             if not 0 < scales[leg] <= 10000:
                 return jsonify({'ok': False, 'error': (
                     f'the quote scale of leg {leg.upper()} is a number '
-                    f'above 0 (1 = as IBKR quotes it; 42 = $/gal to '
+                    f'above 0 (1 = as TT quotes it; 42 = $/gal to '
                     f'$/bbl)')}), 400
         config, why = pairbuild.pair_config(
             result, name=payload.get('name') or None, account=account,
@@ -1666,8 +1674,8 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
         try:
             con_ids = [int(c) for c in payload.get('con_ids') or ()]
         except (TypeError, ValueError):
-            return jsonify({'ok': False, 'error': 'the basket is IBKR '
-                                                  'conIds'}), 400
+            return jsonify({'ok': False, 'error': 'the basket is TT '
+                                                  'instrument ids'}), 400
         if len(con_ids) < 2:
             return jsonify({'ok': False, 'error': 'put at least two '
                                                   'contracts in the '
@@ -1688,7 +1696,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
 
     @app.get('/api/accounts/<path:name>/symbol/<path:symbol>')
     def api_symbol(name, symbol):
-        """One contract's specs, read from IBKR - never typed in."""
+        """One contract's specs, read from TT - never typed in."""
         account = account_config(name)
         if account is None:
             return no_account(name)
@@ -1798,7 +1806,7 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
             'increment': increment,
             'increment_derivation': (
                 f'max(tick B {tick_b:g}, beta {beta:g} x tick A {tick_a:g})'
-                if increment else 'both legs need a tick size from IBKR'),
+                if increment else 'both legs need a tick size from TT'),
             'clip_lots_a': clip_a, 'clip_lots_b': clip_b,
             'clip_derivation': (
                 f'1 Qty = {clip_a:g} contracts A / {clip_b:g} contracts B '
@@ -2035,14 +2043,14 @@ def _open_position(snapshot, key):
 
 def main():
     import argparse
-    parser = argparse.ArgumentParser(description='NEXUS IB web UI')
+    parser = argparse.ArgumentParser(description='NEXUS TT web UI')
     parser.add_argument('--config', default='config.json')
     parser.add_argument('--status', default='status.json')
     parser.add_argument('--commands', default='commands.jsonl')
     parser.add_argument('--results', default='results.json')
     parser.add_argument('--db', default='tttrader.db')
     parser.add_argument('--host', default='127.0.0.1')
-    parser.add_argument('--port', type=int, default=8010)
+    parser.add_argument('--port', type=int, default=8030)
     args = parser.parse_args()
     # The screen's own process logs too: a refused command, a lock, a
     # settings change. Without it the only record of what the operator

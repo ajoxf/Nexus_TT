@@ -408,27 +408,34 @@ class CommandRunner:
         return self.coordinator.reset_excursions(payload.get('pair') or None)
 
     def _do_set_algo(self, payload):
-        """NONE / FAIR_SPREAD / ALGO for one ladder. ALGO switches the
-        ladder's Algo ON (SIGNALS) in the running engine, OFF again after
-        a restart. There is no mode that trades."""
+        """NONE / FAIR_SPREAD / ALGO for one ladder, and ALGO's mode.
+
+        ALGO switches the ladder's Algo ON in the running engine, off
+        again after a restart. `mode` SIGNALS signals; LIVE trades, and
+        needs `confirmed` every time. Leaving LIVE while it holds a
+        position needs `off_action`: 'close' or 'manual'.
+        Refused in words — never silently ignored.
+        """
         return self.coordinator.set_algo(
-            payload['pair'], payload.get('algo'), mode=payload.get('mode'))
+            payload['pair'], payload.get('algo'), mode=payload.get('mode'),
+            confirmed=bool(payload.get('confirmed')),
+            off_action=payload.get('off_action'))
 
-    def _do_record_signal(self, payload):
-        """"Record it" on an entry alert: the trader took the trade in
-        TT; book it at the touch now."""
-        return self.coordinator.record_signal(payload['pair'],
-                                              payload.get('alert_id'))
+    def _do_close_unclaimed(self, payload):
+        """Close a position at the broker that our book cannot explain.
 
-    def _do_ack_alert(self, payload):
-        """The trader acknowledged an alert (or every alert)."""
-        return self.coordinator.ack_alert(payload.get('alert_id'))
+        By TICKET, at market, and only because a person asked: an
+        unclaimed position is exactly the one an automatic close must
+        not touch.
+        """
+        return self.coordinator.close_unclaimed(payload['account'],
+                                                payload['ticket'])
 
-    def _do_amend_fill(self, payload):
-        """The TT fill for one leg of a recorded trade."""
-        return self.coordinator.amend_fill(
-            payload['position_id'], payload.get('leg'),
-            payload.get('which', 'entry'), payload.get('price'))
+    def _do_adopt_unclaimed(self, payload):
+        """Take an unclaimed pair of tickets into the book as one
+        spread position, so it is managed and marked like any other."""
+        return self.coordinator.adopt_unclaimed(
+            payload['pair'], payload['ticket_a'], payload['ticket_b'])
 
     def _do_set_pair(self, payload):
         """Mode / TIF / overnight / increment / quantity, per ladder.

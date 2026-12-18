@@ -219,7 +219,7 @@ def test_the_engine_writes_the_candles_beside_the_status_file(engine, pair,
 
 def test_each_timeframe_reads_the_finer_bars_it_is_built_from(engine, pair,
                                                               legs):
-    """IBKR's history requests are paced, so each candle is built from
+    """TT's history requests are paced, so each candle is built from
     the coarsest bars that still divide it: 5-minute bars for 15, 15 for
     60, 60 for 240."""
     asked = legs['acct_a'].broker.rates_asked
@@ -268,7 +268,7 @@ def test_the_route_serves_a_written_history_and_says_when_there_is_none(
 
 
 def test_a_candle_opens_at_its_start_when_the_bars_carry_opens():
-    """IBKR's bars carry an OPEN. A 15-minute candle from three 5-minute
+    """TT's bars carry an OPEN. A 15-minute candle from three 5-minute
     bars used to open at the first one's CLOSE - five minutes late, at
     the bottom of a drop that happened inside it - and to miss every
     open from its high and low. Both legs' opens are the same instant,
@@ -290,7 +290,7 @@ def test_a_history_that_could_not_be_written_is_not_kept_or_called_done(
     the engine still held the candles and answered from them for five
     minutes, 'done', while the screen drew the OLD file: a chart frozen
     hours back with nothing said. Now it says why, logs it, and the next
-    ask reads IBKR again."""
+    ask reads TT again."""
     from tttrader import atomicfile
     from tttrader.coordinator import Coordinator
     legs['acct_a'].broker.bars[pair.symbol_a] = [

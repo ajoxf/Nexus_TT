@@ -32,7 +32,7 @@ class LocalLeg:
     @property
     def bars_utc(self):
         """True when this feed's history bars are stamped in true UTC
-        epoch seconds (IBKR, the simulator) - no broker-clock offset to
+        epoch seconds (TT, the simulator) - no broker-clock offset to
         take off them."""
         return bool(getattr(self.broker, 'bars_utc', False))
 
@@ -122,7 +122,7 @@ class LocalLeg:
                                    {}).get(raw)}
 
     def feed_state(self, symbol):
-        """Why this leg has (or has no) prices, in IBKR's words:
+        """Why this leg has (or has no) prices, in TT's words:
         {'state': LIVE | EMPTY | REFUSED | NO_SUCH_CONTRACT | NO_SESSION,
         'code', 'text'}. None when the feed cannot say."""
         reader = getattr(self.broker, 'feed_state', None)

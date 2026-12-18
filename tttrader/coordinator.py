@@ -791,7 +791,7 @@ class Coordinator:
                 self._auto_refresh(key, md)
             md['jump_reason'] = jumped
             # A pair is QUOTED only while both legs trade: outside the
-            # pair's hours (IBKR's, or Globex's) entries wait - and say
+            # pair's hours (TT's, or Globex's) entries wait - and say
             # why. A close is never withheld by it.
             hours = PairSession(pair, self.config)
             quoted = hours.quoted(self.session_clock.broker_now())
@@ -914,7 +914,7 @@ class Coordinator:
     def _algo_size_from_margin(self, pair):
         """SIZE BY MARGIN: with the Algo sized by its TOTAL margin, set
         its Qty from that on this poll - the margin both legs of one
-        spread tie up at IBKR now (live prices, IBKR's own leverage), into
+        spread tie up at TT now (live prices, TT's own leverage), into
         the total, rounded down. Every reader of the Algo's Qty - the
         entry, its costs, its stop and target - reads the one set here.
         A trade already on keeps the size it was opened at."""
@@ -2323,7 +2323,7 @@ class Coordinator:
     #: The pair chart's candle sizes, each built from finer MT5 bars so a
     #: candle's high and low are the spread's own: (sub-bar minutes,
     #: sub-bars per candle).
-    #: IBKR's historical requests are PACED, so the sub-bars are coarse
+    #: TT's historical requests are PACED, so the sub-bars are coarse
     #: enough to keep a chart to a few requests per leg.
     CHART_FRAMES = {15: (5, 3), 60: (15, 4), 240: (60, 4)}
     #: Candles drawn, and kept for the bands to warm up on before them.
@@ -2384,11 +2384,11 @@ class Coordinator:
             bars_a = leg_a.rates(pair.symbol_a, sub_min, count)
             bars_b = leg_b.rates(pair.symbol_b, sub_min, count)
         except Exception as e:
-            return {'ok': False, 'reason': f'IBKR history unavailable ({e})'}
+            return {'ok': False, 'reason': f'TT history unavailable ({e})'}
         if not bars_a or not bars_b:
             which = 'leg A' if not bars_a else 'leg B'
             return {'ok': False,
-                    'reason': f'IBKR returned no {sub_min}-minute candles for '
+                    'reason': f'TT returned no {sub_min}-minute candles for '
                               f'{which} ({pair.symbol_a if not bars_a else pair.symbol_b})'}
         offset_a = self._offset_of(pair.account_a)
         offset_b = self._offset_of(pair.account_b)
@@ -2444,7 +2444,7 @@ class Coordinator:
             except OSError:
                 pass
             return {'ok': False,
-                    'reason': 'the candles were read from IBKR but '
+                    'reason': 'the candles were read from TT but '
                               'chart_history.json could not be written '
                               '(held open by another program?)'}
         return self._history_summary(answer)
@@ -2464,7 +2464,7 @@ class Coordinator:
 
     def pair_history(self, pair_key, refresh=False):
         """What this spread has been (`pairhistory`): daily closes of the
-        REAL contracts this pair would have held, over the months IBKR
+        REAL contracts this pair would have held, over the months TT
         still keeps, with today's beta and today's live mid against them.
 
         Read OFF the trading loop, one pair at a time, paced so the
@@ -2520,7 +2520,7 @@ class Coordinator:
                     entry.update(status='done', read=result,
                                  at=result['read_at'])
                     logging.info('history: %s - %d days of real contracts '
-                                 '(%s to %s), %d request(s) to IBKR',
+                                 '(%s to %s), %d request(s) to TT',
                                  pair.name, len(result['days']),
                                  result['segments'][0]['a'],
                                  result['segments'][-1]['a'],
@@ -2586,7 +2586,7 @@ class Coordinator:
         return self._scan
 
     def _scan_leg(self):
-        """The IBKR price leg the scanner reads through, or None."""
+        """The TT price leg the scanner reads through, or None."""
         for leg in (self.legs or {}).values():
             broker = getattr(leg, 'broker', None)
             if getattr(broker, 'contract_months', None) is None:
@@ -2613,12 +2613,12 @@ class Coordinator:
         if last is not None and now - float(last) < every * 3600:
             return False
         if state.get('tried') and now - state['tried'] < 600:
-            return False                  # IBKR not there: try in 10 min
+            return False                  # TT not there: try in 10 min
         return self.start_scan()
 
     def start_scan(self):
         """Read and score every spread, off the trading loop. Each
-        request to IBKR takes the History lock for itself only and is
+        request to TT takes the History lock for itself only and is
         spaced HISTORY_REQUEST_GAP_SEC apart, so the Algo's candles and
         the Algo windows' History come first. Reads only."""
         state = self._scan_state()
@@ -2627,7 +2627,7 @@ class Coordinator:
         leg = self._scan_leg()
         if leg is None:
             state.update(tried=self.clock(),
-                         progress='IBKR is not connected - the scan '
+                         progress='TT is not connected - the scan '
                                   'waits for it')
             return False
         state.update(status='reading', progress='starting',
@@ -2663,7 +2663,7 @@ class Coordinator:
                     logging.warning('scan: not kept on disk: %s', exc)
             top = [r for r in result['rows']
                    if r.get('candidate') and r.get('stretched')]
-            logging.info('scan: %d spreads, %d request(s) to IBKR, %d '
+            logging.info('scan: %d spreads, %d request(s) to TT, %d '
                          'stretched candidate(s)%s', len(result['rows']),
                          result['asked'], len(top),
                          ('' if not top else ': ' + ', '.join(
@@ -2710,7 +2710,7 @@ class Coordinator:
 
     def _history_save(self, pair, result):
         """A pair's History as read, kept on disk so a restart shows it
-        at once instead of asking IBKR again."""
+        at once instead of asking TT again."""
         path = self._history_file(pair)
         if path is None:
             return
@@ -2777,7 +2777,7 @@ class Coordinator:
             days = int((self.clock() - window[0]) // 86400) + 2
             if days > 30:
                 return {'ok': False, 'reason': 'the window starts more than '
-                                               '30 days back - IBKR history '
+                                               '30 days back - TT history '
                                                'is read up to 30 days'}
         days = max(1, min(int(days or 5), 30))
         # `overrides`: settings for THIS run only (a 5-hour time stop, say)
@@ -2788,14 +2788,14 @@ class Coordinator:
         if window is not None and rows:
             rows = [r for r in rows if r[0] < window[1]]
         if not rows:
-            return {'ok': False, 'reason': note or 'no history from IBKR'}
+            return {'ok': False, 'reason': note or 'no history from TT'}
         ticks = None
         if minutes:
             # 1-MINUTE closes: the Algo judged every minute, as live.
             ticks, why = self.algos.minute_history(pair, days)
             if not ticks:
                 return {'ok': False, 'reason': why or 'no 1-minute history '
-                                                      'from IBKR'}
+                                                      'from TT'}
             if window is not None:
                 ticks = [t for t in ticks if t[0] + 60.0 <= window[1]]
         terms = self.replay_terms(pair, params)
@@ -3269,7 +3269,7 @@ class Coordinator:
         if not bars_a or not bars_b:
             which = 'A' if not bars_a else 'B'
             return {'sigma': None,
-                    'note': f'IBKR returned no daily bars for leg {which}'}
+                    'note': f'TT returned no daily bars for leg {which}'}
         out = risk_module.pair_vol(bars_a, bars_b, beta)
         # The legs' own daily moves: the correlation-break filter.
         out['leg_moves'] = risk_module.leg_moves(bars_a, bars_b)
@@ -3509,7 +3509,7 @@ class Coordinator:
         Qty follow the live prices and beta, so every figure that reads
         them - the order sizes, k, fees, break-even, the depth - is for
         a Qty worth that many dollars. Unrounded here; each ORDER rounds
-        to IBKR's lot step."""
+        to TT's lot step."""
         dollars = getattr(pair, 'usd_per_qty', None)
         if not dollars:
             # Off: the lots stay what they last were (the same money),
@@ -3629,8 +3629,8 @@ class Coordinator:
         self._auto_refreshed[key] = now
         answer = self.refresh_feed(key)
         logging.warning('%s: stale — re-read both legs automatically (%s). '
-                        'If this repeats, IBKR is not streaming these '
-                        'contracts: check IB Gateway / TWS is logged in, '
+                        'If this repeats, TT is not streaming these '
+                        'contracts: check the TT bridge is logged in, '
                         'and the market-data subscriptions.', key,
                         answer.get('reason'))
 
@@ -4724,7 +4724,7 @@ class Coordinator:
             pairs[key] = {
                 'key': key, 'name': pair.name, 'enabled': pair.enabled,
                 'account_a': pair.account_a, 'account_b': pair.account_b,
-                # What the TRADER reads each leg as: IBKR's local symbol
+                # What the TRADER reads each leg as: TT's local symbol
                 # (GCG7), the conId beside it. The saved key stays the
                 # conId; this is the screen's word for it.
                 'symbol_a': (pair.meta_a or {}).get('local_symbol')
@@ -4732,8 +4732,6 @@ class Coordinator:
                 'symbol_b': (pair.meta_b or {}).get('local_symbol')
                 or pair.symbol_b,
                 'con_a': pair.symbol_a, 'con_b': pair.symbol_b,
-                # TT's bid / ask for the same contract (TT_PRICES =
-                # COMPARE), with the match and its state; None when off.
                 # A leg read x k (the crack's HO: $/gal x 42 = $/bbl):
                 # the screen shows TT's own price as price / k.
                 'quote_scale_a': quote_scale(pair.symbol_a),
@@ -4903,7 +4901,8 @@ class Coordinator:
                     1 for quote in self.quoter.snapshot(key)
                     if quote.get('held')
                     for _ in quote.get('orders') or ()),
-                'working_orders': 'TRIGGER',
+                'working_orders': 'TRIGGER' if self.quoter.triggers()
+                                  else 'QUOTE',
                 'positions': positions,
                 'net_position': net, 'avg_entry': avg_entry,
                 'open_pnl': open_pnl if positions else None,
@@ -4917,6 +4916,11 @@ class Coordinator:
         return {
             'at': started,
             'desk': 'NEXUS TT',
+            #: Our open P&L against TT's own, BOTH AS OF ONE MOMENT.
+            # GROSS goes in, because the broker's own profit is gross.
+            # The net total travels beside it for the panel to show.
+            'pnl_check': self.pnl_check(ours_gross, accounts, started,
+                                        ours_net=ours),
             #: The words on the Algo switch.
             'algo_modes': ['OFF', algo_module.SIGNALS, algo_module.LIVE],
             'confirm_market_clicks': bool(
@@ -5010,7 +5014,7 @@ class Coordinator:
         return out
 
     def expiry_warning(self, pair):
-        """Both legs' days to their last trade date (IBKR's), and a
+        """Both legs' days to their last trade date (TT's), and a
         warning ROLL_WARN_DAYS (or the pair's own) before the first."""
         from . import contracts as contract_math
         warn_days = pair.roll_warn_days
@@ -5042,7 +5046,7 @@ class Coordinator:
         runner = self.legs.get(account)
         if runner is None:
             return {'state': 'NO_SESSION', 'code': None,
-                    'text': 'IBKR is not connected'}
+                    'text': 'TT is not connected'}
         reader = getattr(runner, 'feed_state', None)
         if reader is None:
             return None
@@ -5284,7 +5288,7 @@ class Coordinator:
     def resolve_leg(self, account, symbol, ticket=None):
         """(pair key, 'A'/'B') for a fill, where it belongs to a pair.
 
-        By TICKET first. On IBKR one account carries every ladder, and one
+        By TICKET first. On TT one account carries every ladder, and one
         instrument (BTC-USDT-SWAP) can be a leg of several: matching by
         symbol filed a fill under whichever ladder came first. So:
 
@@ -5389,7 +5393,7 @@ def _offered(leg, symbol):
 
 def _meta_from_report(report):
     """The contract facts the sizing and ladder math read, as the feed
-    reported them (IBKR: conId, local symbol, trading class,
+    reported them (TT: conId, local symbol, trading class,
     multiplier, tick, currency, hours, last trade date)."""
     bid, ask = report.get('bid'), report.get('ask')
     return {
@@ -5436,7 +5440,7 @@ def _meta_from_report(report):
 
 
 def _public_meta(meta):
-    """The contract as IBKR described it, for the screen."""
+    """The contract as TT described it, for the screen."""
     meta = meta or {}
     keys = ('symbol', 'description', 'local_symbol', 'trading_class',
             'exchange', 'currency', 'contract_size', 'multiplier',

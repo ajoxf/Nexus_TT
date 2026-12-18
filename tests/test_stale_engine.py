@@ -64,7 +64,7 @@ def _write(tmp_path, raw):
 def test_an_unloadable_config_is_a_printed_problem_not_a_traceback(tmp_path):
     """check_config is what keeps the launcher alive: it reports, the
     engine stays down, the screen stays up and the loop tries again."""
-    path = _write(tmp_path, {'accounts': {'ibkr': {'exchange': 'IBKR'}},
+    path = _write(tmp_path, {'accounts': {'ibkr': {'exchange': 'TT'}},
                              'pairs': {'K': {'order_type': 'NOT_AN_ORDER'}}})
     problems = start.check_config(path)
     assert problems and 'could not be loaded' in problems[0]
@@ -77,7 +77,7 @@ def test_a_null_where_a_default_exists_is_the_DEFAULT(tmp_path):
     and killed it at startup. A field with a default has one for
     exactly this case — a config written by an older UI, or a value
     cleared by hand."""
-    path = _write(tmp_path, {'accounts': {'ibkr': {'exchange': 'IBKR'}},
+    path = _write(tmp_path, {'accounts': {'ibkr': {'exchange': 'TT'}},
                              'pairs': {'K': {
         'leg_a': {}, 'leg_b': {}, 'order_type': None, 'time_in_force': None,
         'overnight': None, 'rows': None, 'pair_type': None,

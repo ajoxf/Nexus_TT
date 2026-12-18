@@ -1,6 +1,6 @@
 """Contract arithmetic: what a futures contract's numbers MEAN.
 
-IBKR describes a future with `multiplier`, `minTick` and
+TT describes a future with `multiplier`, `minTick` and
 `priceMagnifier`. Some contracts quote in dollars (GC at 2650.10), some
 in cents (ZC at 452.25 cents a bushel), and the magnifier says which:
 money per one point of the quoted price is `multiplier / priceMagnifier`.
@@ -70,7 +70,7 @@ MONTH_NAMES = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug',
 
 
 def month_label(last_trade_date, contract_month=None):
-    """'Feb27' for a contract month, from IBKR's contract month
+    """'Feb27' for a contract month, from TT's contract month
     (YYYYMM) or, failing that, its last trade date."""
     raw = str(contract_month or last_trade_date or '')
     if len(raw) < 6 or not raw[:6].isdigit():
@@ -82,7 +82,7 @@ def month_label(last_trade_date, contract_month=None):
 
 
 def expiry_epoch(last_trade_date):
-    """IBKR's last trade date (YYYYMMDD, maybe with a time) as epoch
+    """TT's last trade date (YYYYMMDD, maybe with a time) as epoch
     seconds at 00:00 UTC of that day, or None."""
     import datetime
     raw = str(last_trade_date or '').strip()[:8]
@@ -149,13 +149,13 @@ def scaled_report(report_row, scale):
 
 def report(contract, bid=None, ask=None):
     """A feed's `symbol_report` for one contract dict: the facts the
-    coordinator's `_meta_from_report` reads, with IBKR's own fields
+    coordinator's `_meta_from_report` reads, with TT's own fields
     beside them. A contract whose multiplier or tick is unknown is still
     FOUND - and its contract_size / tick_size are None, so nothing can be
     recorded on it and the screen says which is missing."""
     contract = contract or {}
     if not contract:
-        return {'found': False, 'error': 'IBKR does not know this contract'}
+        return {'found': False, 'error': 'TT does not know this contract'}
     per_point = point_value(contract.get('multiplier'),
                             contract.get('price_magnifier') or 1)
     tick = _num(contract.get('min_tick'))

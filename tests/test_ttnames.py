@@ -1,5 +1,5 @@
 """A TT spread's name read as the two legs of a pair: which product is
-bought (leg B), which month, and the contracts IBKR lists for them."""
+bought (leg B), which month, and the contracts TT lists for them."""
 
 import json
 
@@ -49,7 +49,7 @@ def test_a_row_without_a_contract_month_is_matched_on_its_symbol():
     rows = [{'local_symbol': 'CLG6'}, {'local_symbol': 'CLG7'}]
     assert ttnames.pick(rows, '202702')['local_symbol'] == 'CLG7'
     # CONTROL: a row that HAS a contract month is never read off its
-    # symbol - IBKR's month is the one that counts.
+    # symbol - TT's month is the one that counts.
     rows = [{'local_symbol': 'CLG7', 'contract_month': '202612'}]
     assert ttnames.pick(rows, '202702') is None
 
@@ -103,7 +103,7 @@ def test_an_inter_product_puts_the_first_product_on_b(client):
 def test_a_month_ibkr_does_not_list_is_said_in_words(client):
     body = client.get('/api/tt_spread?q=Feb39 RB-CL Crack')
     assert body.status_code == 404
-    assert body.get_json()['error'] == 'IBKR lists no RB contract for Feb39'
+    assert body.get_json()['error'] == 'TT lists no RB contract for Feb39'
 
 
 def test_an_unknown_product_is_said_in_words(client):
@@ -176,7 +176,7 @@ def test_lme_metals_come_from_ibkrs_otc_book(client, code):
     found = {p['code']: p for p in client.get(
         '/api/catalogue?q=lme').get_json()['products']}
     assert found[code]['exchange'] == 'LMEOTC'
-    assert 'IBKR OTC' in found[code]['name']     # never passed off as LME
+    assert 'TT OTC' in found[code]['name']     # never passed off as LME
     body = client.get('/api/contracts?symbol=' + code).get_json()
     assert body['ok'] and body['months'], body
 

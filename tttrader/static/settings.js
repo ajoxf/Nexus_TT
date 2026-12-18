@@ -23,7 +23,7 @@
     pairs: {},
     editing: null,          // the pair key being edited, '' for a new one
     draft: {},              // the pair form's current values
-    derived: null,          // what IBKR says about the draft's two legs
+    derived: null,          // what TT says about the draft's two legs
     symbols: {},            // account -> last search result
     tests: {},              // account -> last connectivity answer
     settings: null,         // the engine's tunables, with their defaults
@@ -73,6 +73,7 @@
     ]).then(function (results) {
       local.telegram = results[4].body || {};
       local.accounts = results[0].body.accounts || [];
+      local.accountDefaults = results[0].body.defaults || {};
       local.pairs = results[1].body.pairs || {};
       local.settings = results[2].body.settings || {};
       local.defaults = results[2].body.defaults || {};
@@ -168,14 +169,14 @@
   }
 
   //: The blank "new account" row's fields, in render order.
-  var NEW_ACCOUNT_FIELDS = ['f-name', 'f-host', 'f-port', 'f-client'];
+  var NEW_ACCOUNT_FIELDS = ['f-name', 'f-host', 'f-port', 'f-ttacct'];
 
   function newAccountDraft(section) {
-    // The blank row at the bottom of the IBKR accounts.
+    // The blank row at the bottom of the TT accounts.
     if (!section) { return null; }
     var drafts = {};
     var any = false;
-    ['tr.ibkr-new'].forEach(function (selector) {
+    ['tr.tt-new'].forEach(function (selector) {
       var draft = oneDraft(section, selector);
       if (draft) { drafts[selector] = draft; any = true; }
     });
@@ -358,13 +359,12 @@
       '</h3><div class="fields trading-fields">';
     html += field('Market clicks',
       '<label class="check"><input type="checkbox" class="s-confirm"' +
-      (confirm ? ' checked' : '') + '> ask before recording</label>' +
+      (confirm ? ' checked' : '') + '> ask before crossing</label>' +
       '<div class="hint">' + (confirm
         ? 'ON: every market click asks first. Slower, and deliberate.'
-        : 'OFF (default): ONE CLICK IS ONE RECORD — a market click ' +
-          'records both legs at the touch at once, and says what to ' +
-          'place in TT. Nothing is sent anywhere. The arming carries ' +
-          'the weight instead: the mode badge, the tinted columns, the ' +
+        : 'OFF (default): ONE CLICK IS ONE ORDER — a market click ' +
+          'crosses both legs immediately. The arming carries the ' +
+          'weight instead: the mode badge, the tinted columns, the ' +
           'cursor.') + '</div>');
     var tt = (settings.CLICK_CONVENTION || 'TT') !== 'TOUCH';
     html += field('Ladder click',
@@ -425,8 +425,8 @@
           'screen locks when you ask it to and when it is left alone - ' +
           'nothing on a locked screen can trade.') +
       ' It is stored as a one-way hash in .env, never as the PIN. ' +
-      'It does NOT stop somebody trading in TT directly: this desk only ' +
-      'records and signals.' +
+      'It does NOT stop somebody trading in TT directly (TT Trade, ' +
+      'another screen): TT\u2019s own user permissions are what do that.' +
       '</div>');
     html += field('Lock itself after (minutes)',
       '<input class="s-autolock" type="number" min="0" step="1" ' +
@@ -498,88 +498,84 @@
 
   // -- accounts -----------------------------------------------------------
 
-  function ibkrAccountsHtml(rows) {
-    /* IBKR: the price source. IB Gateway (the default) or TWS, running
-     * and logged in on this PC. No password is kept or seen here: you
-     * log into IB Gateway / TWS yourself. These settings live in .env
-     * (IB_APP, IB_HOST, IB_PORT, IB_CLIENT_ID, IB_PAPER). */
-    var html = '<table class="grid-form ib-accounts"><thead><tr>' +
-      '<th>Name</th><th>Source</th><th>App</th><th>Host</th>' +
-      '<th title="Blank: the app\u2019s default - IB Gateway 4001 live / ' +
-      '4002 paper, TWS 7496 live / 7497 paper">Port</th>' +
-      '<th title="A number no other API program on that IB Gateway / TWS ' +
-      'uses">Client ID</th><th>Account</th><th></th></tr></thead><tbody>';
-    rows.forEach(function (account) { html += ibkrAccountRow(account); });
+  function ttAccountsHtml(rows) {
+    /* TT: ONE account, prices and orders, through the Nexus TT bridge
+     * running on this PC. The bridge logs in to TT with your TT .NET SDK
+     * app key, which you put in .env yourself (TT_APP_KEY): it is never
+     * typed here, sent here or shown - only whether it is there. These
+     * settings live in .env (TT_BRIDGE_HOST, TT_BRIDGE_PORT,
+     * TT_ENVIRONMENT, TT_ACCOUNT). */
+    var html = '<table class="grid-form tt-accounts"><thead><tr>' +
+      '<th>Name</th><th>Source</th><th>Bridge host</th>' +
+      '<th title="Blank: ' + escape((local.accountDefaults || {}).port || 8040) +
+      '">Bridge port</th><th>Environment</th>' +
+      '<th title="The TT account the orders go to, as TT names it">' +
+      'TT account</th><th title="Only whether .env holds TT_APP_KEY - ' +
+      'never its value">App key</th><th></th></tr></thead><tbody>';
+    rows.forEach(function (account) { html += ttAccountRow(account); });
     if (!rows.length) {
-      html += ibkrAccountRow({name: '', exchange: 'IBKR', app: 'GATEWAY',
-                             isNew: true});
+      html += ttAccountRow({name: '', exchange: 'TT', isNew: true});
     }
     html += '</tbody></table>';
-    html += '<div class="hint"><b>Setting up IB Gateway (or TWS) for this ' +
-      'program:</b> start it and log in yourself. Then <b>Configure &gt; ' +
-      'Settings &gt; API &gt; Settings</b> (TWS: <b>File / Edit &gt; Global ' +
-      'Configuration &gt; API &gt; Settings</b>): tick <b>Enable ActiveX and ' +
-      'Socket Clients</b>, tick <b>Read-Only API</b>, check the socket ' +
-      'port, and add <b>127.0.0.1</b> to Trusted IPs (and allow ' +
-      'connections from localhost only). Then press <b>Test</b>. This ' +
-      'program reads prices only and never sends an order: you trade in ' +
-      'TT.</div>';
+    html += '<div class="hint"><b>Setting up TT for this program:</b> in ' +
+      '<b>TT Setup</b>, create an application key for the <b>TT .NET SDK ' +
+      '(client side)</b> with trading allowed on your account. Put it in ' +
+      '<b>.env</b> on this PC as <b>TT_APP_KEY=...</b> - never on this ' +
+      'page or in a chat. Start <b>NexusTTBridge.exe</b> (ttbridge/), then ' +
+      'press <b>Test</b>. Choose <b>ProdSim</b> until you have seen it ' +
+      'trade; <b>ProdLive</b> sends real orders.</div>';
     return html;
   }
 
-  function ibkrAccountRow(account) {
+  function ttAccountRow(account) {
     var test = local.tests[account.name];
+    var envs = ((local.accountDefaults || {}).environments ||
+                ['ProdSim', 'UatCert', 'ProdLive']);
+    var env = account.environment || 'ProdSim';
     var html = '<tr data-account="' + escape(account.name) + '"' +
-      ' data-exchange="' + escape(account.exchange || 'IBKR') + '"' +
-      (account.isNew ? ' class="ibkr-new"' : '') + '>';
+      ' data-exchange="' + escape(account.exchange || 'TT') + '"' +
+      (account.isNew ? ' class="tt-new"' : '') + '>';
     html += '<td>' + (account.isNew
-      ? '<input class="f-name" placeholder="e.g. ibkr" value="ibkr">'
+      ? '<input class="f-name" placeholder="e.g. tt" value="tt">'
       : escape(account.name)) + '</td>';
     html += '<td><select class="f-exchange">' +
-      '<option value="IBKR"' + (account.exchange !== 'SIM' ? ' selected' : '') +
-      '>IBKR</option><option value="SIM"' +
+      '<option value="TT"' + (account.exchange !== 'SIM' ? ' selected' : '') +
+      '>TT</option><option value="SIM"' +
       (account.exchange === 'SIM' ? ' selected' : '') +
       '>Simulator (demo)</option></select></td>';
-    html += '<td><select class="f-app">' +
-      '<option value="GATEWAY"' + (account.app !== 'TWS' ? ' selected' : '') +
-      '>IB Gateway</option><option value="TWS"' +
-      (account.app === 'TWS' ? ' selected' : '') + '>TWS</option></select>' +
-      '</td>';
     html += '<td><input class="f-host" value="' +
       escape(account.host || '127.0.0.1') + '" size="11"></td>';
     html += '<td><input class="f-port" value="' + escape(account.port || '') +
       '" size="5" placeholder="default"></td>';
-    html += '<td><input class="f-client" value="' +
-      escape(account.client_id === undefined ? '' : account.client_id) +
-      '" size="4"></td>';
-    html += '<td><select class="f-paper"><option value="live"' +
-      (account.paper ? '' : ' selected') + '>Live</option><option ' +
-      'value="paper"' + (account.paper ? ' selected' : '') +
-      '>Paper</option></select></td>';
+    html += '<td><select class="f-env">' + envs.map(function (e) {
+      return '<option value="' + escape(e) + '"' +
+        (e === env ? ' selected' : '') + '>' + escape(e) +
+        (e === 'ProdLive' ? ' (real orders)' : '') + '</option>';
+    }).join('') + '</select></td>';
+    html += '<td><input class="f-ttacct" value="' +
+      escape(account.tt_account || '') + '" size="10"></td>';
+    html += '<td>' + (account.isNew ? DASH : (account.has_api_key
+      ? '<span class="up">in .env</span>'
+      : '<span class="down">not in .env</span>')) + '</td>';
     html += '<td class="actions"><button class="btn save-account">Save' +
       '</button>' + (account.isNew ? '' :
-        '<button class="btn test-account" title="What answered: which app, ' +
-        'its server version, live or paper, and the market-data farms. ' +
-        'If nothing answers, the other app\u2019s ports are tried and ' +
-        'said - never switched to by itself.">Test</button>' +
+        '<button class="btn test-account" title="Did the Nexus TT bridge ' +
+        'answer, on which TT environment and account - and is there an ' +
+        'app key in .env">Test</button>' +
         '<button class="btn danger delete-account">Delete</button>') +
       '</td></tr>';
     if (test) {
       html += '<tr class="checklist"><td colspan="8">' +
-        checklistHtml(test) +
-        (test.found ? ' <button class="btn use-found" data-app="' +
-          escape(test.found.app) + '" data-port="' + escape(test.found.port) +
-          '" data-paper="' + (test.found.kind === 'paper' ? '1' : '') +
-          '">Use it</button>' : '') + '</td></tr>';
+        checklistHtml(test) + '</td></tr>';
     }
     return html;
   }
 
   function accountsHtml() {
-    var html = '<h3>Exchanges <small>IBKR: prices only, from IB Gateway or ' +
-      'TWS on this PC</small></h3>';
+    var html = '<h3>Exchanges <small>TT: one account, prices and orders, ' +
+      'through the Nexus TT bridge on this PC</small></h3>';
     html += connectionHtml();
-    html += ibkrAccountsHtml(local.accounts);
+    html += ttAccountsHtml(local.accounts);
     html += telegramHtml(local.telegram || {});
     return html;
   }
@@ -706,8 +702,8 @@
   // -- pairs ---------------------------------------------------------------
 
   function pairsHtml() {
-    var html = '<h3>Pairs <small>each ladder is two IBKR contracts, ' +
-      'leg A and leg B, picked from IBKR; the spread is B − β × A from ' +
+    var html = '<h3>Pairs <small>each ladder is two TT contracts, ' +
+      'leg A and leg B, picked from TT; the spread is B − β × A from ' +
       'each leg\u2019s mid</small></h3>';
     html += '<table class="grid-form"><thead><tr><th>Key</th><th>Name</th>' +
       '<th>Leg A</th><th>Leg B</th><th>β</th><th>Increment</th>' +
@@ -802,7 +798,7 @@
   }
 
   function legText(leg, meta) {
-    /* The symbol, and the ACCOUNT it trades on — by name, IBKR account and
+    /* The symbol, and the ACCOUNT it trades on — by name, TT account and
      * server. Two accounts is the whole architecture of this thing, and
      * which login a leg is actually on is the first question anyone
      * asks of a spread that has gone wrong. Reading it off the account
@@ -816,8 +812,8 @@
       if (row.name === leg.account) { account = row; }
     });
     var detail = escape(leg.account || '?');
-    if (account && account.app) {
-      detail += ' · ' + escape(account.app === 'TWS' ? 'TWS' : 'IB Gateway');
+    if (account && account.environment) {
+      detail += ' · TT ' + escape(account.environment);
     }
     if (!account) {
       // A leg pointing at an account that is no longer configured is a
@@ -826,9 +822,9 @@
       detail += ' — no such account';
     }
     // The contract as the trader knows it - local symbol, trading class
-    // and multiplier - with IBKR's conId beside it, never the conId alone.
+    // and multiplier - with TT's conId beside it, never the conId alone.
     // A leg read x k (the crack's HO in $/bbl) is keyed `conId*k`: the
-    // conId is IBKR's, the x k is this desk's quoting, said apart.
+    // conId is TT's, the x k is this desk's quoting, said apart.
     var parts = String(leg.symbol).split('*');
     var conId = parts[0];
     var quoted = parts.length > 1 && Number(parts[1]) !== 1
@@ -840,7 +836,7 @@
         escape(meta.multiplier) + quoted + ' <span class="hint">conId ' +
         escape(conId) + '</span>'
       : 'conId ' + escape(conId) + quoted +
-        ' <span class="hint">(contract details when IBKR answers)</span>';
+        ' <span class="hint">(contract details when TT answers)</span>';
     return name + '<div class="hint">prices from ' + detail + '</div>';
   }
 
@@ -940,7 +936,7 @@
         (derived.min_notional_usd
           ? UI.money(derived.min_notional_usd) + ' a leg' : DASH) +
         '</b> — state it before anyone tries to trade under it</div>';
-      html += '<div>Money per point read from IBKR: A ' +
+      html += '<div>Money per point read from TT: A ' +
         escape((derived.specs.a || {}).contract_size) + ' · B ' +
         escape((derived.specs.b || {}).contract_size) +
         ' (never typed in)</div>';
@@ -951,7 +947,7 @@
       }
       var fees = derived.fees_bps || {};
       if ((fees.a || {}).maker !== null && (fees.a || {}).maker !== undefined) {
-        html += '<div>Your IBKR fees: A ' + UI.fmt(fees.a.maker, 1) + '/' +
+        html += '<div>Your TT fees: A ' + UI.fmt(fees.a.maker, 1) + '/' +
           UI.fmt(fees.a.taker, 1) + ' bp · B ' + UI.fmt(fees.b.maker, 1) +
           '/' + UI.fmt(fees.b.taker, 1) + ' bp (maker/taker)</div>';
       }
@@ -965,7 +961,7 @@
       html += '</div>';
     }
     html += '<div class="actions">' +
-      '<button class="btn derive-pair">Read both legs from IBKR</button>' +
+      '<button class="btn derive-pair">Read both legs from TT</button>' +
       '<button class="btn save-pair">Save pair</button>' +
       '<button class="btn cancel-pair">Cancel</button></div></div>';
     return html;
@@ -1087,13 +1083,6 @@
     if (button.classList.contains('connect-account')) {
       return runCheck(row.dataset.account, 'connect', button);
     }
-    if (button.classList.contains('use-found')) {
-      // The trader's own choice: "found IB Gateway on 4001 — use it?"
-      var target = button.closest('tr').previousElementSibling;
-      return saveAccount(target, {app: button.dataset.app,
-                                  port: button.dataset.port,
-                                  paper: !!button.dataset.paper});
-    }
     if (button.classList.contains('test-account')) {
       return runCheck(row.dataset.account, 'test', button);
     }
@@ -1110,7 +1099,7 @@
         });
     }
     if (button.classList.contains('new-pair') && window.NexusPicker) {
-      // Contracts and pairs are PICKED FROM IBKR, never typed.
+      // Contracts and pairs are PICKED FROM TT, never typed.
       return window.NexusPicker.open();
     }
     if (button.classList.contains('new-pair')) {
@@ -1259,21 +1248,20 @@
       });
   }
 
-  function saveAccount(row, override) {
+  function saveAccount(row) {
     var name = row.dataset.account ||
       (row.querySelector('.f-name') || {}).value;
     if (!name) {
-      UI.toast('the price source needs a name before it can be saved');
+      UI.toast('the TT account needs a name before it can be saved');
       return;
     }
-    var body = Object.assign({
+    var body = {
       exchange: row.querySelector('.f-exchange').value,
-      app: row.querySelector('.f-app').value,
       host: row.querySelector('.f-host').value.trim(),
       port: row.querySelector('.f-port').value.trim(),
-      client_id: row.querySelector('.f-client').value.trim(),
-      paper: row.querySelector('.f-paper').value === 'paper'
-    }, override || {});
+      environment: row.querySelector('.f-env').value,
+      tt_account: row.querySelector('.f-ttacct').value.trim()
+    };
     return api('/api/accounts/' + encodeURIComponent(name),
                {method: 'POST', headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(body)}).then(function (result) {
@@ -1391,7 +1379,7 @@
       .then(function (result) {
         if (!result.ok) { UI.toast(result.body.error); return; }
         local.derived = result.body;
-        // A NEW pair takes the type its two IBKR instruments are - a
+        // A NEW pair takes the type its two TT instruments are - a
         // basis or two different coins - and is read once more with it,
         // because the suggested beta follows the type.
         var kind = result.body.pair_type_suggestion;

@@ -13,7 +13,7 @@ history is cut into SEGMENTS, each ONE pair of contracts:
 - A leg rolls `roll_days` before its contract's last trade date - the
   desk's ROLL_WARN_DAYS - so a contract is held until then, never into
   its delivery period.
-- A segment starts only where the chain IBKR listed is complete: IBKR
+- A segment starts only where the chain TT listed is complete: TT
   keeps expired futures for about two years, and before its earliest
   listed month the place-in-chain would point at the wrong contract.
 
@@ -27,7 +27,7 @@ DAY = 86400.0
 
 def last_trade_epoch(contract):
     """The last trade date as UTC epoch seconds (start of that day), or
-    None when IBKR gave none."""
+    None when TT gave none."""
     raw = str((contract or {}).get('last_trade_date') or '')[:8]
     try:
         day = datetime.datetime.strptime(raw, '%Y%m%d')
@@ -50,7 +50,7 @@ def _chain(contracts, roll_days):
 
 def held_at(chain, place, at, roll_days):
     """The contract at `place` (0 = the front) among those not yet rolled
-    at `at`, or None when IBKR lists none that far out."""
+    at `at`, or None when TT lists none that far out."""
     alive = [c for c in chain if roll_epoch(c, roll_days) > at]
     return alive[place] if 0 <= place < len(alive) else None
 
@@ -71,13 +71,13 @@ def segments(contracts_a, contracts_b, con_a, con_b, start, now,
     chain_a = _chain(contracts_a, roll_days)
     chain_b = _chain(contracts_b, roll_days)
     if not chain_a or not chain_b:
-        return [], 'IBKR listed no contracts with a last trade date'
+        return [], 'TT listed no contracts with a last trade date'
     mine = {}
     for name, chain, con in (('a', chain_a, con_a), ('b', chain_b, con_b)):
         own = [c for c in chain if int(c['con_id']) == int(con)]
         if not own:
             return [], (f'leg {name.upper()}\'s contract {con} is not in '
-                        f'the months IBKR listed')
+                        f'the months TT listed')
         mine[name] = own[0]
     # The places are read just before either of today's contracts rolls:
     # a pair already inside its roll window is still the pair it is.
@@ -98,7 +98,7 @@ def segments(contracts_a, contracts_b, con_a, con_b, start, now,
         day = datetime.datetime.fromtimestamp(
             begin, datetime.timezone.utc).strftime('%d %b %Y')
         note = ((note + '; ') if note else '') + (
-            f'IBKR\'s list of expired months reaches back to {day} - '
+            f'TT\'s list of expired months reaches back to {day} - '
             f'the history starts there')
     rolls = sorted({roll_epoch(c, roll_days) for c in chain_a + chain_b
                     if begin < roll_epoch(c, roll_days) < end})

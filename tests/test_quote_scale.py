@@ -1,5 +1,5 @@
 """A spread QUOTED as the market quotes it: the crack is 42 x HO - CL in
-$/bbl, while IBKR prices HO in $/gal. A leg's key may carry a scale
+$/bbl, while TT prices HO in $/gal. A leg's key may carry a scale
 (`conId*42`): its prices are read x 42 and its contract size / 42, so
 price x size - the money - never changes. Every test here has its control
 at scale 1."""
@@ -31,7 +31,7 @@ def test_a_report_in_quoted_units_keeps_the_money():
     assert quoted['tick_value'] == 4.2
     assert quoted['bid'] * quoted['contract_size'] == pytest.approx(
         raw['bid'] * raw['contract_size'])
-    # CONTROL: scale 1 is the report as IBKR gave it.
+    # CONTROL: scale 1 is the report as TT gave it.
     assert scaled_report(raw, 1.0) is raw
 
 
