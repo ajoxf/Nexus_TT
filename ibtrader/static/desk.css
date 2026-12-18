@@ -1,0 +1,638 @@
+/* IBKR additions, loaded AFTER ladder.css. ladder.css stays Mirror's
+ * byte for byte (tests/test_mirror_theme.py); nothing here changes a
+ * colour of it - only what IBKR needs that Mirror never had. */
+
+/* Nothing in the account box may run into its neighbour: an IBKR UID is
+ * 18 digits, wider than half the rail. */
+.route-box .hint {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.route-box b { overflow-wrap: anywhere; }
+/* Both legs on one IBKR account: said once, full width. */
+.route-box.route-shared {
+  border-top: 0; font-size: 9px; line-height: 1.2; overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The spread, worked through with today's numbers, under the legs. */
+.spread-math {
+  font-family: var(--mono); font-size: 10px; line-height: 1.35;
+  color: var(--frame-text); padding: 3px 6px 2px;
+  border-top: 1px solid var(--frame-line);
+}
+.spread-math .sm-num { padding-left: 8px; }
+.spread-math .sm-warn { color: #b03030; font-weight: 700; }
+
+/* The Algo window scrolls inside itself: a thin bar on the right of its
+ * body, the title bar fixed above it, so the backtest and the last
+ * order at the bottom are always reachable however short the window. */
+.window.algowin .aw-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #9aa3ad transparent;
+}
+.window.algowin .aw-body::-webkit-scrollbar { width: 6px; }
+.window.algowin .aw-body::-webkit-scrollbar-thumb {
+  background: #9aa3ad; border-radius: 3px;
+}
+.window.algowin .aw-body::-webkit-scrollbar-track { background: transparent; }
+/* ...and never taller than the screen, so the bar appears instead of
+ * the bottom of the window going out of sight. */
+.window.algowin { max-height: calc(100vh - 70px); }
+
+/* The chart's zoom buttons, and a hand while a chart is dragged. */
+.window.chartwin .cw-zoom { display: inline-flex; gap: 2px; }
+.window.chartwin .cw-zoom button {
+  min-width: 22px; padding: 0 4px; font-weight: 700; cursor: pointer;
+}
+.window.chartwin .cw-plot { cursor: grab; }
+.window.chartwin .cw-plot.dragging { cursor: grabbing; user-select: none; }
+
+/* A chart window dragged small SCALES: the two charts share the height
+ * there is (no minimum that adds up to more than the window), the bar
+ * and the headings wrap rather than push the frame out, and the note
+ * underneath gives way first. */
+.window.chartwin .cw-body { overflow: hidden; }
+.window.chartwin .cw-card { min-height: 0; min-width: 0; }
+.window.chartwin .cw-plot { min-height: 50px; }
+.window.chartwin .cw-bar { flex-wrap: wrap; row-gap: 2px; }
+.window.chartwin .cw-head { display: flex; flex-wrap: wrap;
+  align-items: center; column-gap: 6px; }
+.window.chartwin .cw-note { flex: 0 0 auto; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+/* An out-of-date history: said in red beside the timeframe, cut with
+ * "..." in a narrow window (all of it on hover). */
+.window.chartwin .cw-size.cw-stale { color: #dc3545; font-weight: 600;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+
+/* THE TASKBAR, one line high whatever is open: every button on one
+ * line, all the same height and centred. A long window name is cut
+ * with "…" (all of it on hover) and the tabs give way before the
+ * buttons on the right, which never shrink. */
+#taskbar { min-width: 0; }
+#tabs { flex: 1 1 auto; min-width: 0; overflow: hidden; align-items: center; }
+#taskbar .tab, #taskbar .link, #taskbar .kill {
+  box-sizing: border-box; height: 22px; line-height: 16px;
+  white-space: nowrap; display: inline-flex; align-items: center;
+}
+#tabs .tab { flex: 0 1 auto; min-width: 48px; max-width: 220px; }
+#tabs .tab .tab-label {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  min-width: 0;
+}
+#tabs .tab .badge { flex: 0 0 auto; }
+#taskbar .plus { flex: 0 0 auto; }
+.taskbar-right { flex: 0 0 auto; white-space: nowrap; gap: 4px; }
+.taskbar-right .stat { white-space: nowrap; }
+
+/* The dollar keypad under BUY / SELL: five round sums on one row, and
+ * a box for any other. */
+.usd-keypad { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px; margin: 2px 0; }
+.usd-keypad button { font: 700 9px var(--font); padding: 2px 0;
+  min-width: 0; letter-spacing: -0.2px; cursor: pointer; overflow: hidden;
+  text-overflow: clip; white-space: nowrap; }
+.usd-row { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; }
+.usd-row .usd-box { flex: 1 1 auto; min-width: 0; width: 50%;
+  -moz-appearance: textfield; }
+.usd-row .usd-box::-webkit-outer-spin-button,
+.usd-row .usd-box::-webkit-inner-spin-button { -webkit-appearance: none;
+  margin: 0; }
+.usd-row .usd-qty { flex: 0 1 auto; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
+
+/* The capital managed, on the Analysis bar: the bar's own small type. */
+.monitor .an-bar input.an-capital { font: 11px var(--font); width: 90px;
+  margin-left: 2px; }
+
+/* THE POSITION CALCULATOR: the ladder's Calc button, styled as its
+ * Chart button, and the window - inputs in two columns above, the
+ * figures they come to below. */
+.window.ladder .calc-btn { font: 700 10px var(--font); padding: 0 6px;
+  margin-left: 4px; border: 1px solid rgba(0, 0, 0, .25); border-radius: 2px;
+  background: var(--chrome); cursor: pointer; white-space: nowrap;
+  flex-shrink: 0; }
+.window.ladder .calc-btn.on { background: #0d6efd; color: #fff;
+  border-color: #0d6efd; }
+.window.calcwin { width: 420px; }
+.window.calcwin .pc-body { padding: 6px 8px; overflow: auto;
+  font-size: 11px; }
+.window.calcwin .pc-form { display: grid; grid-template-columns: 1fr 1fr;
+  gap: 4px 10px; }
+.window.calcwin .pc-form label { display: flex; align-items: center;
+  justify-content: space-between; gap: 6px; min-width: 0; }
+.window.calcwin .pc-form label > span:first-child { color: var(--frame-muted);
+  white-space: nowrap; }
+.window.calcwin .pc-form input, .window.calcwin .pc-form select {
+  font: 11px var(--font); width: 92px; min-width: 0; }
+.window.calcwin .pc-pair-inputs { display: inline-flex; gap: 2px; }
+.window.calcwin .pc-pair-inputs input { width: 44px; }
+.window.calcwin .pc-out { margin-top: 8px; }
+.window.calcwin .pc-head { font-weight: 700; text-transform: uppercase;
+  font-size: 10px; color: var(--frame-muted); margin: 6px 0 2px;
+  border-bottom: 1px solid rgba(0, 0, 0, .12); }
+.window.calcwin .pc-grid { display: grid; grid-template-columns: 1fr 1fr;
+  gap: 1px 10px; }
+.window.calcwin .pc-kv { display: flex; justify-content: space-between;
+  gap: 6px; }
+.window.calcwin .pc-kv > span { color: var(--frame-muted); white-space: nowrap; }
+.window.calcwin .pc-kv > b { font: 700 11px var(--mono); text-align: right; }
+.window.calcwin .pc-kv > b.up { color: #2e9e4f; }
+.window.calcwin .pc-kv > b.down { color: #c0392b; }
+.window.calcwin .pc-kv.wide { grid-column: 1 / -1; }
+.window.calcwin .pc-note { margin-top: 6px; font-size: 10px; }
+
+/* The Algo window's Margin & leverage: one row per line, the figures
+ * on one line at the right. */
+.window.algowin .aw-margin .aw-kv > b { white-space: nowrap; }
+
+/* Slippage on every fill: the one-line headline above the table. */
+.slip-fills-head { margin: 2px 0 4px; font-size: 12px; }
+.slip-fills-head .down { color: #c0392b; }
+.slip-fills-head .up { color: #2e9e4f; }
+
+/* MAXIMIZED: the Trading Monitor, a Chart or the Calc filling the desk,
+ * between the top bar and the taskbar. Over the window's own size and
+ * place (kept, and back on restore). */
+.window.maximized {
+  position: fixed !important;
+  left: 4px !important; right: 4px !important;
+  top: var(--max-top, 40px) !important;
+  bottom: var(--max-bottom, 28px) !important;
+  width: auto !important; height: auto !important;
+  max-height: none !important;
+  z-index: 5000 !important;
+}
+.window.monitor.maximized > .pane { max-height: none; flex: 1 1 auto; }
+.window.chartwin.maximized .cw-body,
+.window.calcwin.maximized .pc-body { flex: 1 1 auto; min-height: 0; }
+.winbtn.max { margin-right: 2px; }
+
+/* The Analysis tables: room between columns, figures in one line and
+ * right-aligned, headers that wrap rather than squeeze the figures. */
+.monitor .an-table th { white-space: normal; vertical-align: bottom;
+  padding: 2px 6px; }
+.monitor .an-table td { padding: 2px 6px; white-space: nowrap; }
+.monitor .an-table td:not(.l) { text-align: right; }
+.monitor .an-table tbody tr:nth-child(even) td { background: rgba(0, 0, 0, .025); }
+/* Text columns (pair, exit, why) wrap; the figures never do. Held on
+ * one line, 'Algo: profit target (after costs)' pushed the last
+ * columns off a full-width screen. */
+.monitor .an-table td.l { white-space: normal; min-width: 70px;
+  max-width: 190px; }
+.monitor .an-table td.l .an-legs { white-space: nowrap; }
+
+/* The desk scrolls DOWN as well as across: a window placed below the
+ * fold (a chart under a ladder) is reached by scrolling, never cut off. */
+#desktop { overflow-y: auto; }
+
+/* The calculator in a wide pane (tiled down the right): the form and
+ * the figures keep their own width at the left, not stretched across. */
+.window.calcwin .pc-body > * { max-width: 560px; }
+
+/* An Algo window given a size - by Tidy, or by its corner - takes it:
+ * the 420px cap is for the window as it first opens. */
+.window.algowin.sized { max-width: none; }
+
+/* M on the ladder: the Algo's mean while a position is on, in the
+ * chart's own mean orange. Visual only. */
+.ladder .price .lvl-tag.mean { background: #fd7e14; }
+
+/* THE SIZING TAB: the win-rate toggle and the settings in one bar, a
+ * one-line summary, then the table - every cell centred, ruled. */
+.monitor .sz { padding: 4px 2px; }
+.monitor .sz-bar { display: flex; flex-wrap: wrap; align-items: center;
+  gap: 4px 6px; margin-bottom: 4px; }
+.monitor .sz-label { font-weight: 600; font-size: 11px; }
+.monitor .sz-win { font: 600 11px var(--font); padding: 1px 8px;
+  border: 1px solid rgba(0, 0, 0, .3); border-radius: 2px;
+  background: var(--chrome); cursor: pointer; }
+.monitor .sz-win.on { background: #0d6efd; color: #fff; border-color: #0d6efd; }
+.monitor .sz-inputs { display: inline-flex; flex-wrap: wrap; gap: 4px 10px;
+  margin-left: 10px; font-size: 11px; }
+.monitor .sz-inputs input { width: 56px; font: 11px var(--font); }
+.monitor .sz-sum { font-size: 11px; margin: 2px 0 6px; }
+.monitor .sz-sum .up { color: #2e9e4f; } .monitor .sz-sum .down { color: #c0392b; }
+.monitor .sz-wrap { overflow-x: auto; }
+.monitor table.sz-table { width: 100%; border-collapse: collapse; }
+.monitor table.sz-table th, .monitor table.sz-table td {
+  text-align: center; border: 1px solid #b8bec5; padding: 2px 4px; }
+.monitor table.sz-table th small { font-weight: 400; color: #6b7280; }
+.monitor table.sz-table td.up { color: #2e9e4f; }
+.monitor table.sz-table td.down { color: #c0392b; }
+.monitor .sz-notes { font-size: 10.5px; margin-top: 6px; color: #444; }
+.monitor .sz-fields { gap: 4px 14px; }
+.monitor .sz-field { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+.monitor .sz-field input { width: 58px; font: 11px var(--font); }
+.monitor .sz-field select { font: 11px var(--font); }
+.monitor .sz-reset { font: 11px var(--font); padding: 1px 8px; cursor: pointer; }
+.monitor table.sz-table td small { color: #6b7280; }
+.monitor .an-report { margin-left: 10px; padding: 1px 10px; border: 1px solid #808080;
+  background: #fff; color: #16324f; font-weight: 600; text-decoration: none; }
+.monitor .an-report:hover { background: #16324f; color: #fff; }
+
+/* The volume profile switch on a chart window: lit while it is on. */
+.window.chartwin .cw-vp-toggle { padding: 0 6px; font-weight: 700;
+  cursor: pointer; margin-left: 4px; }
+.window.chartwin .cw-vp-toggle.on { background: #2f6fb0; color: #fff;
+  border-color: #1f4f80; }
+.window.chartwin .cw-vp { pointer-events: none; }
+
+/* THE MIRROR TAB - ten or fifteen accounts at a glance. */
+.monitor .mr { padding: 4px 6px; }
+.monitor .mr-tiles { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.monitor .mr-tile { flex: 1 1 110px; background: #fff; border: 1px solid #c9cfd8;
+  border-top: 3px solid #16324f; padding: 4px 8px; display: flex; flex-direction: column; }
+.monitor .mr-tile b { font-size: 18px; line-height: 1.2; }
+.monitor .mr-tile .mr-lbl { font-size: 10px; color: #6b7280; text-transform: uppercase;
+  letter-spacing: .04em; }
+.monitor .mr-tile.ok { border-top-color: #198754; }
+.monitor .mr-tile.bad { border-top-color: #d97706; }
+.monitor .mr-tile.bad b { color: #b45309; }
+.monitor .mr-tile.alarm { border-top-color: #b42318; background: #fdecea; }
+.monitor .mr-tile.alarm b { color: #b42318; }
+.monitor .mr-attn { border: 1px solid #f0b4ad; background: #fff7f6; padding: 4px 8px;
+  margin-bottom: 8px; font-size: 12px; }
+.monitor .mr-attn .alarm { color: #b42318; }
+.monitor .mr-attn .bad { color: #92400e; }
+.monitor table.mr-table { border-collapse: collapse; width: 100%; margin-bottom: 8px;
+  background: #fff; font-size: 12px; }
+.monitor table.mr-table th { background: #16324f; color: #fff; font-weight: 600;
+  padding: 3px 6px; text-align: center; white-space: nowrap; }
+.monitor table.mr-table td { border-bottom: 1px solid #e3e7ec; padding: 3px 6px;
+  text-align: center; vertical-align: top; }
+.monitor table.mr-table .l { text-align: left; }
+.monitor table.mr-table tr.alarm-row td { background: #fdecea; }
+.monitor .mr-why { white-space: normal; max-width: 380px; font-size: 11px; }
+.monitor .mr-pill, .monitor .mr-chip { display: inline-block; padding: 0 6px; border-radius: 9px;
+  font-size: 11px; line-height: 17px; border: 1px solid transparent; white-space: nowrap; }
+.monitor .mr-chips { margin-top: 3px; display: flex; flex-wrap: wrap; gap: 3px; }
+.monitor .mr-chip { border-radius: 3px; padding: 0 5px; font-size: 10.5px; }
+.monitor .mr-pill.ok, .monitor .mr-chip.ok { background: #dcf3e5; color: #0f5132; border-color: #a3d9b8; }
+.monitor .mr-pill.done, .monitor .mr-chip.done { background: #eef1f4; color: #374151; border-color: #d5dae1; }
+.monitor .mr-pill.busy, .monitor .mr-chip.busy { background: #e6f0fb; color: #1e4f8a; border-color: #b6d0ee; }
+.monitor .mr-pill.bad, .monitor .mr-chip.bad { background: #fff1db; color: #92400e; border-color: #f5c97a; }
+.monitor .mr-pill.alarm, .monitor .mr-chip.alarm { background: #b42318; color: #fff; border-color: #b42318; font-weight: 700; }
+.monitor .mr-pill.skip, .monitor .mr-chip.skip { background: #f6f6f6; color: #8a919c; border-color: #e1e4e8; }
+.monitor tr.mr-trade { cursor: pointer; }
+.monitor tr.mr-trade:hover td { background: #f3f6fa; }
+.monitor .mr-caret { color: #6b7280; width: 14px; }
+.monitor tr.mr-detail > td { background: #f8fafc; }
+.monitor table.mr-inner { margin: 2px 0 4px; }
+.monitor table.mr-inner th { background: #e3e8ef; color: #1f2933; }
+.monitor .mr-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+  margin: 2px 0 6px; padding: 5px 8px; background: #fff; border: 1px solid #c9cfd8; font-size: 12px; }
+.monitor .mr-filters select { font-family: inherit; font-size: 12px; margin-left: 4px; }
+.monitor .mr-reports { margin-left: auto; }
+.monitor .mr-btn { display: inline-block; font-family: inherit; font-size: 11px;
+  line-height: 16px; padding: 1px 7px; border: 1px solid #8a94a3;
+  background: #fff; color: #16324f; border-radius: 3px; cursor: pointer; text-decoration: none;
+  white-space: nowrap; }
+.monitor .mr-btn:hover { background: #16324f; color: #fff; }
+.monitor .mr-btn.danger { border-color: #b42318; color: #b42318; }
+.monitor .mr-btn.danger:hover { background: #b42318; color: #fff; }
+.monitor td.mr-acts { white-space: nowrap; text-align: left; }
+.monitor tr.mr-picked td { background: #eef5ff; }
+
+/* MANAGED ACCOUNTS - one line per account, opened out to edit. */
+.window.managed .ma-body { padding: 8px 10px; overflow: auto; font-size: 12px; }
+.window.managed .ma-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 6px 8px; background: #fff; border: 1px solid #c9cfd8; margin-bottom: 8px; }
+.window.managed .ma-switch { display: flex; align-items: center; gap: 4px; }
+.window.managed .ma-count { color: #6b7280; margin-left: auto; }
+.window.managed .ma-card { background: #fff; border: 1px solid #c9cfd8; margin-bottom: 4px; }
+.window.managed .ma-card.open { border-color: #16324f; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.window.managed .ma-card.new { border-color: #198754; }
+.window.managed .ma-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 5px 8px; cursor: pointer; }
+.window.managed .ma-head:hover { background: #f3f6fa; }
+.window.managed .ma-caret { color: #6b7280; width: 10px; }
+.window.managed .ma-edit { margin-left: auto; color: #16324f; text-decoration: underline; }
+.window.managed .ma-pill { padding: 0 6px; border-radius: 9px; font-size: 11px; line-height: 17px;
+  background: #eef1f4; color: #374151; border: 1px solid #d5dae1; }
+.window.managed .ma-pill.ok { background: #dcf3e5; color: #0f5132; border-color: #a3d9b8; }
+.window.managed .ma-pill.bad { background: #fff1db; color: #92400e; border-color: #f5c97a; }
+.window.managed .ma-pill.live { background: #b42318; color: #fff; border-color: #b42318; font-weight: 700; }
+.window.managed .ma-form { padding: 6px 10px 10px; border-top: 1px solid #e3e7ec; }
+.window.managed .ma-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: 6px 12px; }
+.window.managed .ma-field { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #374151; }
+.window.managed .ma-field > span { color: #6b7280; }
+.window.managed .ma-field input, .window.managed .ma-field select { font-family: inherit;
+  font-size: 12px; padding: 2px 4px; }
+.window.managed .ma-sub { margin: 8px 0 4px; font-weight: 600; color: #16324f; }
+.window.managed .ma-sub small { font-weight: 400; color: #6b7280; }
+.window.managed .ma-actions { display: flex; gap: 6px; margin-top: 8px; }
+.window.managed .ma-btn { font-family: inherit; font-size: 12px; padding: 3px 10px; border: 1px solid #8a94a3;
+  background: #fff; color: #16324f; border-radius: 3px; cursor: pointer; }
+.window.managed .ma-btn:hover { background: #16324f; color: #fff; }
+.window.managed .ma-btn.primary { background: #16324f; color: #fff; border-color: #16324f; }
+.window.managed .ma-btn.danger { border-color: #b42318; color: #b42318; margin-left: auto; }
+.window.managed .ma-btn.danger:hover { background: #b42318; color: #fff; }
+.window.managed .ma-test { margin-top: 8px; padding: 5px 8px; border: 1px solid #c9cfd8; }
+.window.managed .ma-test.ok { border-color: #a3d9b8; background: #f3fbf6; }
+.window.managed .ma-test.bad { border-color: #f0b4ad; background: #fff7f6; }
+.window.managed .ma-test ul { margin: 4px 0 0 16px; padding: 0; }
+.window.managed .ma-test li.bad { color: #b42318; }
+.window.managed .ma-test li.warn { color: #92400e; }
+.window.managed .ma-error { color: #b42318; }
+.window.managed .ma-login { align-items: end; }
+.window.managed .ma-loginbtns { display: flex; gap: 6px; align-items: center; grid-column: span 2; }
+.window.managed .ma-hint { color: #6b7280; font-size: 11px; }
+.window.managed .ma-money { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px; }
+.window.managed .ma-money div { flex: 1 1 120px; border: 1px solid #e3e7ec; padding: 5px 8px;
+  display: flex; flex-direction: column; }
+.window.managed .ma-money span { font-size: 10.5px; color: #6b7280; text-transform: uppercase; }
+.window.managed .ma-money b { font-size: 15px; }
+.window.managed table.ma-flows { border-collapse: collapse; width: 100%; max-width: 560px; font-size: 12px; }
+.window.managed table.ma-flows th { text-align: right; font-size: 10.5px; color: #6b7280;
+  border-bottom: 1px solid #e3e7ec; padding: 2px 6px; }
+.window.managed table.ma-flows td { text-align: right; padding: 2px 6px; border-bottom: 1px solid #f0f2f5; }
+.window.managed table.ma-flows .l { text-align: left; }
+.window.managed .up { color: #127a3a; } .window.managed .down { color: #b42318; }
+.window.managed a.ma-btn { text-decoration: none; display: inline-block; }
+.window.managed table.ma-payouts { max-width: 760px; }
+.window.managed table.ma-payouts td { vertical-align: middle; }
+.window.managed .ma-ref { font-family: inherit; font-size: 11px; width: 160px; padding: 1px 4px; }
+.monitor td.an-no { font-weight: 600; color: #16324f; }
+
+/* The journal's maker / taker per leg, and the fee tally under it. */
+.an-fills { white-space: nowrap; }
+.an-liq { font-weight: 600; }
+.an-liq-m { color: #1f9d55; }
+.an-liq-t { color: #d97706; }
+.an-liq-mt { color: #6b7280; }
+.an-fee-tally { margin: 6px 0 14px; font-size: 12px; }
+
+/* THE ECONOMIC CALENDAR: the window, and its countdown on the taskbar. */
+.window.econcal .ec-body { padding: 8px 10px; overflow: auto; font-size: 12px; }
+.ec-cards { display: flex; gap: 8px; margin-bottom: 8px; }
+.ec-card { flex: 1; border: 1px solid #d6dbe2; padding: 6px 8px; min-width: 0; }
+.ec-card.next { border-top: 3px solid #b42318; background: #fff6f5; }
+.ec-card.out { border-top: 3px solid #1f9d55; background: #f3fbf6; }
+.ec-card.move { border-top: 3px solid #16324f; background: #f5f7fa; }
+.ec-k { font-size: 10px; color: #667085; text-transform: uppercase; letter-spacing: .05em; }
+.ec-big { font-size: 15px; font-weight: 700; margin: 1px 0 2px; }
+.ec-card .up { color: #1f9d55; } .ec-card .down { color: #b42318; }
+.ec-table { width: 100%; }
+.ec-table tr.ec-new td { background: #f3fbf6; }
+.ec-table tr.ec-soon td { background: #fff6f5; }
+.ec-table tr.ec-done td { color: #475467; }
+.ec-table td.ec-star { color: #b42318; letter-spacing: -1px; }
+.ec-table .down { color: #b42318; }
+.ec-sources { margin-top: 6px; color: #475467; font-size: 11px; }
+.ec-sources .down { color: #b42318; }
+.ec-keys { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center;
+  gap: 8px; font-size: 11px; }
+.ec-keys input { width: 150px; }
+.ec-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ec-table th { background: #d9dde3; border: 1px solid #b9c0ca; padding: 3px 6px;
+  text-align: right; font-weight: 600; font-size: 11px; }
+.ec-table td { border: 1px solid #e1e5ea; padding: 2px 6px; text-align: right;
+  white-space: nowrap; }
+.ec-table th.l, .ec-table td.l { text-align: left; }
+.window.econcal .ec-body { background: #fff; }
+.window.managed .ma-bad { color: #b42318; margin: 4px 0; font-weight: 600; }
+.window.managed .ma-found b.down { color: #b42318; }
+.window.econcal.maximized, .window.managed.maximized { display: flex; flex-direction: column; }
+.window.econcal.maximized .ec-body,
+.window.managed.maximized .ma-body { flex: 1 1 auto; min-height: 0; }
+
+/* A release about to land, or just out: a small note at the top right,
+   below the bars and the windows' own buttons. */
+#cal-notes { position: fixed; top: 46px; right: 12px; z-index: 9000; display: flex;
+  flex-direction: column; gap: 4px; align-items: flex-end; pointer-events: none; }
+.cal-note { pointer-events: auto; max-width: 380px; background: rgba(255, 255, 255, .95);
+  border: 1px solid #d0d5dd; border-left: 3px solid #667085; border-radius: 3px;
+  padding: 3px 8px; font-size: 11px; color: #344054; cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .10); transition: opacity .8s; }
+.cal-note.soon { border-left-color: #b42318; }
+.cal-note.out { border-left-color: #1f9d55; }
+.cal-note.going { opacity: 0; }
+
+.cal-note { display: flex; align-items: flex-start; gap: 6px; }
+.cal-note-x { flex: 0 0 auto; border: 0; background: none; color: #667085;
+  font-size: 14px; line-height: 14px; padding: 0 0 0 2px; cursor: pointer; }
+.cal-note-x:hover { color: #b42318; }
+
+/* THE ANALYSIS TABLES, one even surface: white rows, a light band on
+   every other one and on the row under the pointer, a plain header. The
+   cells had no background of their own, so the window's grey showed
+   through in patches. */
+.monitor .an-table { background: #fff; }
+.monitor .an-table thead th { background: #e9edf2; color: #1f2933;
+  border-color: #cfd6df; }
+.monitor .an-table tbody td { background: #fff; border-color: #e3e7ec; }
+.monitor .an-table tbody tr:nth-child(even) td { background: #f6f8fa; }
+.monitor .an-table tbody tr:hover td { background: #eef4fb; }
+.monitor .an-table td.an-acct { font-weight: 600; color: #16324f; }
+.an-fee-link { color: #16324f; text-decoration: underline dotted; cursor: pointer; }
+.an-fee-link:hover { color: #0b5cad; text-decoration: underline; }
+
+/* The fee calculation of one trade: a small window over the desk. */
+.fd-shade { position: fixed; inset: 0; z-index: 9500; background: rgba(15, 23, 42, .25);
+  display: flex; align-items: flex-start; justify-content: center; padding-top: 80px; }
+.fd-box { background: #fff; border: 1px solid #c9d1db; border-radius: 4px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .25); padding: 10px 14px; max-width: 920px;
+  max-height: 75vh; overflow: auto; font-size: 12px; color: #1f2933; }
+.fd-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.fd-head span { color: #667085; }
+.fd-x { margin-left: auto; border: 0; background: none; font-size: 18px; line-height: 16px;
+  color: #667085; cursor: pointer; }
+.fd-x:hover { color: #b42318; }
+.fd-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.fd-table th { background: #e9edf2; border: 1px solid #cfd6df; padding: 3px 6px;
+  font-weight: 600; font-size: 11px; text-align: right; }
+.fd-table td { border: 1px solid #e3e7ec; padding: 2px 6px; text-align: right;
+  white-space: nowrap; }
+.fd-table th:first-child, .fd-table td:first-child { text-align: left; }
+.fd-table tbody.fd-sub td { background: #f6f8fa; color: #344054; }
+.fd-table tfoot td { background: #eef2f6; font-weight: 600; }
+.fd-table .up { color: #1f9d55; } .fd-table .warn { color: #d97706; }
+.fd-check { margin: 8px 0 2px; font-weight: 600; }
+.fd-check.up { color: #1f9d55; } .fd-check.down { color: #b42318; }
+.fd-note { margin: 4px 0; color: #475467; }
+
+.monitor .an-recon { margin: 2px 0 6px; font-size: 12px; }
+.monitor .an-recon.up { color: #1f7a3a; } .monitor .an-recon.down { color: #b42318; }
+
+.an-vol-link { color: inherit; text-decoration: none; cursor: pointer; }
+.an-vol-link b { text-decoration: underline dotted; }
+.an-vol-link:hover b { color: #0b5cad; text-decoration: underline; }
+
+.fd-table tr.fd-sym td { background: #f6f8fa; border-bottom-color: #cfd6df; }
+
+.monitor .an-recon-note { margin: 0 0 6px; font-size: 11px; color: #475467; }
+
+/* The trader's note on a trade, in the Analysis journal: a button that
+   opens the note's own box. */
+.an-note-cell { max-width: 260px; }
+.an-note-btn { border: 1px dashed #9fb3c8; background: #f7f9fc; color: #3b5b7d;
+  font: inherit; font-size: 11px; padding: 2px 8px; border-radius: 3px; cursor: pointer;
+  white-space: nowrap; }
+.an-note-btn:hover { background: #eaf1fb; border-style: solid; }
+.an-note-btn.has { border: 1px solid #e3d28a; background: #fffbe8; color: #5b4a12;
+  max-width: 250px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.nb-box { width: 560px; }
+.nb-text { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px;
+  line-height: 1.45; padding: 8px; border: 1px solid #c9d1db; border-radius: 3px;
+  resize: vertical; min-height: 150px; }
+.nb-text:focus { outline: 2px solid #3b7dd8; outline-offset: -1px; }
+.nb-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.nb-count { margin-right: auto; color: #667085; font-size: 11px; }
+.nb-foot button { font: inherit; font-size: 12px; padding: 4px 12px; border-radius: 3px;
+  border: 1px solid #c9d1db; background: #fff; cursor: pointer; }
+.nb-foot .nb-save { background: #1d4f91; border-color: #1d4f91; color: #fff; }
+.nb-foot .nb-save:disabled { opacity: .6; }
+.nb-foot .nb-del { color: #b42318; border-color: #f0c2bd; }
+
+.nb-view { white-space: pre-wrap; font-size: 13px; line-height: 1.5; padding: 10px 12px;
+  background: #fffbe8; border: 1px solid #efe1a4; border-radius: 3px; min-height: 60px;
+  max-height: 50vh; overflow: auto; color: #3d3311; }
+.nb-foot .nb-edit { background: #1d4f91; border-color: #1d4f91; color: #fff; }
+.nb-box .fd-head b { white-space: nowrap; }
+.nb-foot .nb-del-yes { background: #b42318; border-color: #b42318; color: #fff; }
+.nb-ask { color: #b42318; font-weight: 600; font-size: 12px; }
+
+/* NEXUS IB: exit alerts, kept until acknowledged, and "Record it". */
+#alerts {
+  position: fixed; left: 50%; transform: translateX(-50%); top: 34px;
+  z-index: 60; max-width: min(900px, 96vw); display: flex;
+  flex-direction: column; gap: 4px;
+}
+#alerts[hidden] { display: none; }
+#alerts .exit-alert {
+  background: #3a1414; color: #ffe3e0; border: 1px solid #c0342f;
+  padding: 6px 10px; font-size: 12px; border-radius: 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .4);
+}
+#alerts .exit-alert button, .toast .record-it {
+  margin-left: 8px; font-size: 11px; padding: 1px 8px; cursor: pointer;
+}
+.toast .record-it { background: #1f5c2e; color: #fff; border: 1px solid #2f8a45; }
+#tt-modal .tt-row { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+#tt-modal .tt-row span { min-width: 220px; }
+.ib-badge { margin-left: 10px; padding: 0 6px; font-size: 11px; border-radius: 3px; }
+.ib-badge.up { background: #17401f; color: #bff0c8; }
+.ib-badge.down { background: #5a1010; color: #ffd0d0; }
+.ib-badge.warn { background: #5a4a10; color: #fff0c0; }
+.ib-badge.off { color: #888; }
+
+/* The pair picker. */
+#picker .picker-box { width: min(1180px, 96vw); max-width: 96vw; max-height: 92vh; overflow: auto; }
+#picker h2 { display: flex; justify-content: space-between; align-items: center; }
+#picker .picker-legs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+#picker .picker-q { width: 100%; }
+#picker .picker-product { display: block; width: 100%; text-align: left; margin: 2px 0; }
+#picker .picker-table { width: 100%; font-size: 11px; border-collapse: collapse; }
+#picker .picker-table td, #picker .picker-table th { padding: 2px 5px; border-bottom: 1px solid #2a2a2a; }
+#picker .picker-month { cursor: pointer; }
+#picker .picker-months { max-height: 42vh; overflow-y: auto; }
+#picker .picker-month.picked td { background: #2563eb; color: #fff;
+  font-weight: 600; }
+#picker .picker-chosen { margin: 6px 0; font-size: 13px; }
+#picker .picker-month:hover { background: #1d2b3a; }
+#picker .picker-month.liquid td { background: rgba(60, 160, 80, .18); }
+#picker .picker-options, #picker .picker-save-row { margin: 8px 0; }
+#picker .picker-tt { margin: 6px 0 10px; }
+#picker .picker-tt-q { width: 360px; max-width: 60%; }
+#picker .picker-cap { width: 48px; }
+#picker td.warn { color: #e0b040; }
+#finder .picker-box { width: min(1100px, 96vw); max-width: 96vw; max-height: 92vh; overflow: auto; }
+#finder .chip { display: inline-block; padding: 1px 6px; margin: 2px; border: 1px solid #444; border-radius: 3px; }
+#finder tr.greyed td { color: #777; }
+#alerts .exit-alert.entry-alert { background: #14301c; border-color: #2f8a45; color: #dcffe4; }
+/* Each leg's expiry, under its price in the Algo window. */
+.window.algowin .aw-legs .aw-leg-exp { font-size: 10px; color: #6c757d;
+  padding-left: 12px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.window.algowin .aw-legs .aw-leg-exp.down { color: #c62828; font-weight: 600; }
+/* Inside the roll warning: the line stands out, and the title says it. */
+.window.algowin .aw-legs .aw-leg-exp.expiring { background: #fdecea;
+  border-left: 3px solid #c62828; white-space: normal; }
+.window.algowin .aw-expiry { background: #c62828; color: #fff;
+  font-weight: 700; font-size: 11px; padding: 0 6px; border-radius: 3px;
+  margin-right: 6px; }
+.window.algowin .aw-expiry[hidden] { display: none; }
+/* TT's price for the same contract (TT_PRICES = COMPARE). */
+.window.algowin .aw-legs .aw-leg-tt { font-size: 10px; color: #2e7d32;
+  padding-left: 12px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.window.algowin .aw-legs .aw-leg-tt.differs { color: #b26a00; }
+.window.algowin .aw-legs .aw-leg-tt.down { color: #c62828; }
+
+/* The Risk page link, in the title bar. */
+#risk-link { margin-left: 10px; font-size: 11px; font-weight: 600;
+  color: #5a9bd8; text-decoration: none; }
+#risk-link:hover { text-decoration: underline; }
+
+/* The Algo window's History. */
+.aw-history .aw-head { display: flex; justify-content: space-between; align-items: center; }
+.aw-hist-line { margin: 2px 0; line-height: 1.35; }
+.aw-hist-months { border-collapse: collapse; margin: 6px 0; font-size: 11px; }
+.aw-hist-months th, .aw-hist-months td { padding: 1px 8px; text-align: right; }
+.aw-hist-months th:first-child, .aw-hist-months td:first-child { text-align: left; }
+.aw-hist-months tr.now td { font-weight: bold; }
+.aw-hist-months tr.now td:first-child { background: #fff3c4; }
+.aw-hist-months td { color: #1b1f23; }
+.aw-hist-verdict { margin: 2px 0 6px; line-height: 1.5; }
+.aw-hist-badge { display: inline-block; padding: 1px 7px; border-radius: 3px;
+  color: #fff; font-size: 11px; letter-spacing: .03em; margin-right: 4px; }
+.aw-hist-badge.vhigh { background: #c62828; }
+.aw-hist-badge.high { background: #e57373; }
+.aw-hist-badge.normal { background: #6c757d; }
+.aw-hist-badge.low { background: #64b5f6; }
+.aw-hist-badge.vlow { background: #1565c0; }
+.aw-hist-bar { position: relative; height: 14px; margin: 0 6px; }
+.aw-hist-scope { display: block; font-size: 10px; text-transform: uppercase;
+  letter-spacing: .04em; color: #6c757d; margin-top: 4px; }
+.aw-hist-marks { position: relative; height: 15px; margin: 0 6px;
+  font-size: 11px; }
+.aw-hist-marks span { position: absolute; white-space: nowrap; }
+.aw-hist-marks .median { color: #495057; }
+.aw-hist-marks .now.vhigh, .aw-hist-marks .now.high { color: #c62828; }
+.aw-hist-marks .now.vlow, .aw-hist-marks .now.low { color: #1565c0; }
+.aw-hist-bar span { position: absolute; top: 4px; height: 6px; }
+.aw-hist-bar .track { background: #d5d9de; border-radius: 3px; }
+.aw-hist-bar .usual { background: #7d8792; }
+.aw-hist-bar .median { top: 2px; height: 10px; width: 2px; margin-left: -1px;
+  background: #fff; box-shadow: 0 0 0 1px #7d8792; }
+.aw-hist-bar .now { top: -2px; height: 0; width: 0; margin-left: -6px;
+  border-left: 6px solid transparent; border-right: 6px solid transparent;
+  border-top: 9px solid #6c757d; }
+.aw-hist-bar .now.vhigh, .aw-hist-bar .now.high { border-top-color: #c62828; }
+.aw-hist-bar .now.vlow, .aw-hist-bar .now.low { border-top-color: #1565c0; }
+.aw-hist-scale { display: flex; justify-content: space-between;
+  font-size: 11px; margin: 0 2px 6px; }
+.aw-hist-scale span:nth-child(2) { text-align: center; }
+.aw-hist-scale span:last-child { text-align: right; }
+.aw-hist-src { font-size: 10px; margin-top: 4px; }
+
+/* THE SPREAD SCANNER window. */
+.window.scanwin { background: #fff; }
+.window.scanwin .sc-head { padding: 6px 10px; display: flex; gap: 10px;
+  align-items: center; font-size: 12px; border-bottom: 1px solid #e1e5ea; }
+.window.scanwin .sc-body { padding: 6px 10px; overflow: auto; font-size: 12px; }
+.window.scanwin.maximized { display: flex; flex-direction: column; }
+.window.scanwin.maximized .sc-body { flex: 1 1 auto; min-height: 0; }
+.sc-table { border-collapse: collapse; width: 100%;
+  font-variant-numeric: tabular-nums; }
+.sc-table th { background: #d9dde3; border: 1px solid #b9c0ca; padding: 3px 6px;
+  text-align: right; font-weight: 600; font-size: 11px; }
+.sc-table td { border: 1px solid #e1e5ea; padding: 2px 6px; text-align: right;
+  white-space: nowrap; vertical-align: top; }
+.sc-table th.l, .sc-table td.l { text-align: left; }
+.sc-table tr.sc-row-go td { background: #f3fbf6; }
+.sc-table tr.sc-note td { border-top: 0; color: #667085; }
+.sc-table .sc-hi { color: #b42318; } .sc-table .sc-lo { color: #1d4ed8; }
+.sc-tag { display: inline-block; padding: 1px 6px; border-radius: 3px;
+  font-size: 10px; font-weight: 700; letter-spacing: .03em; }
+.sc-tag.sc-go { background: #1f9d55; color: #fff; }
+.sc-tag.sc-watch { background: #e0e7ff; color: #1e3a8a; }
+.sc-tag.sc-none { background: #f2f4f7; color: #667085; }
+.sc-tag.sc-pass { color: #98a2b3; }
+.window.scanwin .note { padding: 6px 10px; font-size: 11px; color: #475467; }

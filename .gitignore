@@ -1,0 +1,79 @@
+# Environment
+.env
+venv/
+env/
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+data/
+
+# IBKR desk runtime files
+config.json
+status.json
+commands.jsonl
+results.json
+ibtrader.db*
+logs/
+screen_layout.json
+chart.json
+chart_history.json
+
+# Managed accounts: client data and secrets - never in git.
+mirror_state.json
+client_logins.json
+client_portal.secret
+data/ibkr_ledger_mirror_*.json
+client_payouts.json
+
+# The economic calendar: its readings and the forecasts typed in.
+econ_calendar.json
+econ_forecasts.json
+
+# Daily bars kept by History and the long backtest
+reports/history_cache/
+reports/scan/

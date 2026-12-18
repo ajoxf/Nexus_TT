@@ -1,0 +1,18 @@
+{
+  "accounts": {
+    "ibkr": {
+      "exchange": "IBKR"
+    }
+  },
+  "pairs": {},
+  "settings": {
+    "MARKET_PROTECTION_TICKS": 3.0,
+    "CLICK_CONVENTION": "TT",
+    "MAX_QUOTE_AGE_SEC": 15.0,
+    "MAX_SPREAD_JUMP_SIGMA": 5.0,
+    "MARKET_HOURS": "SESSION",
+    "COMMISSION_PER_LOT_A": 2.5,
+    "COMMISSION_PER_LOT_B": 2.5,
+    "ROLL_WARN_DAYS": 10
+  }
+}

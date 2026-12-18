@@ -1,0 +1,15 @@
+# NEXUS IB - futures spread signals. Runs on Windows (and macOS / Linux).
+Flask>=3.0.0
+python-dotenv>=1.0.0
+requests>=2.31.0
+# Interactive Brokers: PRICES ONLY, through IB Gateway or TWS on this PC.
+# The maintained successor to ib_insync. Pinned: it is the one module
+# that talks to IBKR (ibtrader/ib_feed.py).
+ib_async==2.1.0
+# The exchange's clock (US Central) on Windows, which ships no tz database.
+tzdata>=2024.1
+
+# Tests. Playwright drives a real Chromium for the browser tests, which
+# skip cleanly where no browser is installed.
+pytest>=8.0.0
+playwright>=1.40.0

@@ -1,0 +1,289 @@
+"""The coordinator: one poll, one snapshot, and the sweeps either side
+of the process's life.
+"""
+
+import json
+
+import pytest
+
+from ibtrader.coordinator import Coordinator, ladder_rows
+from ibtrader.models import SpreadSide
+
+
+def test_the_ladder_and_the_grid_read_one_snapshot(config, pair, legs,
+                                                   tmp_path):
+    """Every panel renders from this one dict, so a number cannot
+    disagree with itself between them — and the grid costs no extra MT5
+    round trips."""
+    coordinator = Coordinator(config, legs,
+                              status_path=str(tmp_path / 'status.json'),
+                              sleep=lambda s: None)
+    coordinator.start()
+    coordinator.poll_once()
+    coordinator.publish()
+
+    published = json.load(open(coordinator.status_path, encoding='utf-8'))
+    row = published['pairs'][pair.key]
+    assert row['short_spread'] < row['market']['spread'] < row['long_spread']
+    assert row['increment'] == pytest.approx(0.01)
+    assert row['spread_units'] == pytest.approx(10.0)
+    assert published['accounts']['acct_a']['login'] == \
+        legs['acct_a'].broker.login
+
+
+def test_account_info_is_cached_not_polled(config, legs):
+    """An IPC round trip three times a second, for a number that moves
+    slowly."""
+    coordinator = Coordinator(config, legs, sleep=lambda s: None)
+    calls = []
+    real = legs['acct_a'].account_info
+    legs['acct_a'].account_info = lambda: (calls.append(1), real())[1]
+
+    for _ in range(5):
+        coordinator.account_info('acct_a')
+    assert len(calls) == 1
+
+
+def test_two_pairs_on_one_symbol_cost_one_tick_each_poll(config, pair, legs):
+    """The poll budget is what decides whether the ladder keeps up."""
+    from ibtrader.config import PairConfig
+    twin = PairConfig('twin', leg_a={'account': 'acct_a', 'symbol': 'XAUUSD_'},
+                      leg_b={'account': 'acct_b', 'symbol': 'GC1226'},
+                      increment=0.01)
+    config.pairs['twin'] = twin
+    coordinator = Coordinator(config, legs, sleep=lambda s: None)
+    calls = []
+    real = legs['acct_a'].tick
+    legs['acct_a'].tick = lambda symbol: (calls.append(symbol), real(symbol))[1]
+
+    coordinator.poll_once()
+    assert calls == ['XAUUSD_']
+
+
+def test_the_achieved_loop_interval_is_published(config, legs):
+    """"Is it the engine or the browser?" is answered, not argued."""
+    stamps = [100.0, 100.4]
+
+    def clock():
+        return stamps[min(len(coordinator.market), len(stamps) - 1)]
+
+    coordinator = Coordinator(config, legs, clock=clock,
+                              sleep=lambda s: None)
+    coordinator.poll_once()
+    coordinator.poll_once()
+    assert coordinator.snapshot()['loop_interval_sec'] == pytest.approx(0.4)
+
+
+def test_startup_sweeps_nothing_and_resolves_the_contracts(config, pair,
+                                                          legs):
+    """W3 cancelled its own pendings from a previous life at startup.
+    Nothing of this desk's rests at any broker - the trader places every
+    order in TT - so startup cancels nothing, and goes on to resolve
+    each leg's contract and recover the recorded book."""
+    coordinator = Coordinator(config, legs, sleep=lambda s: None)
+    report = coordinator.start()
+
+    assert report['cancelled'] == [] and report['failed'] == []
+    assert report['unknown'] == []
+    assert pair.meta_a and pair.meta_b
+    assert coordinator.recovery is not None
+
+
+def test_shutdown_cancels_the_working_orders_it_cannot_keep(config, pair,
+                                                            legs):
+    """Neither DAY nor GTC survives this process stopping: while it is
+    down nobody is watching the spread."""
+    coordinator = Coordinator(config, legs, sleep=lambda s: None)
+    coordinator.book.add_order(pair, SpreadSide.BUY, 58.40, 1.0)
+    coordinator.book.add_order(pair, SpreadSide.SELL, 58.60, 1.0)
+
+    coordinator.stop()
+
+    assert coordinator.book.orders(pair.key) == []
+    assert all('do not survive' in o.reason
+               for o in coordinator.book.orders(pair.key, working_only=False))
+
+
+def test_an_unresolvable_symbol_says_what_the_account_actually_offers(
+        config, pair, legs):
+    """Brokers spell gold XAUUSD, GOLD, XAUUSD.r. An account that offers
+    none of them is probably the wrong leg — and the row stays VISIBLE
+    with the reason on it."""
+    pair.leg_b['symbol'] = 'GCZ4'
+    coordinator = Coordinator(config, legs, sleep=lambda s: None)
+
+    errors = coordinator.resolve_symbols()[pair.key]
+
+    assert errors and "'GCZ4' is not on account 'acct_b'" in errors[0]
+    assert 'GC1226' in errors[0]
+    assert coordinator.snapshot()['pairs'][pair.key]['errors'] == errors
+
+
+def test_ladder_rows_centre_on_the_spread_and_carry_the_work_column(
+        config, pair, legs):
+    coordinator = Coordinator(config, legs, sleep=lambda s: None)
+    coordinator.start()
+    coordinator.poll_once()
+    md = coordinator.market[pair.key]
+    level = round(md['spread'] / 0.01) * 0.01
+    coordinator.book.add_order(pair, SpreadSide.BUY, round(level, 10), 2.0)
+
+    rows = ladder_rows(pair, md, coordinator.book, rows=40)
+
+    assert len(rows) >= 81                       # 40 either side of centre
+    assert rows[0]['level'] > rows[-1]['level']  # highest price at the top
+    centre = [r for r in rows if abs(r['level'] - level) < 1e-9][0]
+    assert centre['work_buy'] == pytest.approx(2.0)
+    # The inside market: exactly the two rows the black rule sits
+    # between, and they are never the same row.
+    best_bid = [r for r in rows if r['is_best_bid']]
+    best_ask = [r for r in rows if r['is_best_ask']]
+    assert best_bid and best_ask
+    assert best_bid[0]['level'] < best_ask[0]['level']
+
+
+def test_the_ladder_always_shows_both_touches_and_every_working_order(
+        config, pair, legs):
+    """A level the ladder cannot show is one the trader can neither see
+    nor pull — and on a wide book the touches sit outside a window
+    centred on the mid."""
+    coordinator = Coordinator(config, legs, sleep=lambda s: None)
+    coordinator.start()
+    coordinator.poll_once()
+    md = coordinator.market[pair.key]
+    far = round(md['spread'] - 3.0, 4)           # way below the window
+    coordinator.book.add_order(pair, SpreadSide.BUY, far, 1.0)
+
+    rows = ladder_rows(pair, md, coordinator.book, rows=5)
+    levels = [row['level'] for row in rows]
+
+    assert min(levels) <= far <= max(levels)
+    assert any(row['is_best_bid'] for row in rows)
+    assert any(row['is_best_ask'] for row in rows)
+    assert [row for row in rows
+            if abs(row['level'] - far) < 1e-9][0]['work_buy'] == 1.0
+
+
+def test_a_level_too_far_to_draw_does_not_grow_the_ladder_without_bound(
+        config, pair, legs):
+    """Past a few hundred rows the increment is simply wrong for the
+    pair, and drawing 10,000 of them helps nobody."""
+    coordinator = Coordinator(config, legs, sleep=lambda s: None)
+    coordinator.start()
+    coordinator.poll_once()
+    md = coordinator.market[pair.key]
+    coordinator.book.add_order(pair, SpreadSide.BUY,
+                               round(md['spread'] - 500.0, 4), 1.0)
+
+    rows = ladder_rows(pair, md, coordinator.book, rows=30)
+
+    assert len(rows) <= 400
+    assert any(row['is_best_bid'] for row in rows)   # the market is kept
+
+
+def test_the_session_stats_are_ours_and_say_so(config, pair, legs):
+    """MT5 has no session statistics for a spread that does not exist.
+    A borrowed number here would be read as the exchange's."""
+    coordinator = Coordinator(config, legs, sleep=lambda s: None)
+    coordinator.start()
+    coordinator.poll_once()
+    legs['acct_b'].broker.quote('GC1226', 4360.0, 4360.4)
+    coordinator.poll_once()
+
+    md = coordinator.market[pair.key]
+    assert md['session']['ours'] is True
+    assert md['session']['high'] > md['session']['open']
+    assert md['net_change'] == pytest.approx(md['spread']
+                                             - md['session']['open'])
+
+
+def test_the_session_line_is_the_spreads_own_24h_not_the_legs_highs(
+        config, pair, legs):
+    """H and L are the SPREAD's own: both legs' 5-minute closes paired
+    by time, `B - beta x A` per bar. Never `high B - beta x high A` -
+    two highs from different moments, which put H BELOW O on a live
+    ETH/BTC ladder. Volume stays PER LEG."""
+    legs['acct_a'].broker.symbols[pair.symbol_a].session = {
+        'open': 4290.0, 'high': 4300.0, 'low': 4280.0, 'volume': 1200}
+    legs['acct_b'].broker.symbols[pair.symbol_b].session = {
+        'open': 4350.0, 'high': 4364.0, 'low': 4331.0, 'volume': 900}
+    # A peaks at bar 1, B at bar 2: the legs' highs never coincide.
+    legs['acct_a'].broker.bars[pair.symbol_a] = [
+        {'time': 300 * i, 'close': c} for i, c in
+        enumerate([4290.0, 4300.0, 4285.0, 4280.0])]
+    legs['acct_b'].broker.bars[pair.symbol_b] = [
+        {'time': 300 * i, 'close': c} for i, c in
+        enumerate([4350.0, 4352.0, 4364.0, 4331.0])]
+    config.settings['SPREAD_DAY_SYNC'] = True
+    coordinator = Coordinator(config, legs)
+
+    coordinator.poll_once()
+    md = coordinator.market[pair.key]
+    session = md['session']
+
+    assert session['open'] == pytest.approx(60.0)      # 4350 - 4290
+    # Per bar: 60, 52, 79, 51 - and the live spread joins the range.
+    assert session['high'] == pytest.approx(max(79.0, md['spread']))
+    assert session['low'] == pytest.approx(min(51.0, md['spread']))
+    assert session['high'] != pytest.approx(64.0)      # the old wrong rule
+    assert session['volume_a'] == 1200 and session['volume_b'] == 900
+    assert session['ours'] is False and session['source'] == '24h'
+    assert md['net_change'] == pytest.approx(md['spread'] - 60.0)
+
+
+def test_the_24h_spread_is_read_again_when_beta_changes(config, pair, legs):
+    """A day measured with yesterday's beta is a different spread."""
+    legs['acct_a'].broker.bars[pair.symbol_a] = [
+        {'time': 0, 'close': 100.0}, {'time': 300, 'close': 110.0}]
+    legs['acct_b'].broker.bars[pair.symbol_b] = [
+        {'time': 0, 'close': 50.0}, {'time': 300, 'close': 60.0}]
+    config.settings['SPREAD_DAY_SYNC'] = True
+    coordinator = Coordinator(config, legs)
+    pair.hedge_ratio = 0.5
+    assert coordinator.spread_day(pair)['open'] == pytest.approx(0.0)
+    pair.hedge_ratio = 0.4
+    assert coordinator.spread_day(pair)['open'] == pytest.approx(10.0)
+
+
+def test_where_the_broker_publishes_no_session_ours_is_used_and_labelled(
+        config, pair, legs):
+    """The control. Several brokers publish no session fields at all for
+    a CFD, and a screen that then showed nothing would be worse than one
+    showing its own series — as long as it says which it is."""
+    coordinator = Coordinator(config, legs)
+
+    coordinator.poll_once()
+    session = coordinator.market[pair.key]['session']
+
+    assert session['ours'] is True
+    assert session['high'] is not None
+    assert session['volume_a'] is None and session['volume_b'] is None
+
+
+def test_two_chart_histories_at_once_do_not_share_a_tmp_file(config, pair,
+                                                              legs, tmp_path):
+    """Two chart windows asking in the same second used to write ONE tmp
+    name; the first rename took it and the second failed with WinError 2
+    - its chart never read. Each write now has a tmp of its own."""
+    import threading as _t
+    legs['acct_a'].broker.bars[pair.symbol_a] = [
+        {'time': 900 * i, 'close': 4300.0 + i} for i in range(200)]
+    legs['acct_b'].broker.bars[pair.symbol_b] = [
+        {'time': 900 * i, 'close': 4360.0 + i} for i in range(200)]
+    coordinator = Coordinator(config, legs,
+                              status_path=str(tmp_path / 'status.json'))
+    errors = []
+
+    def ask():
+        try:
+            coordinator._chart_history = {}
+            coordinator.chart_history(pair.key, 15)
+        except Exception as e:                       # the old failure
+            errors.append(e)
+    threads = [_t.Thread(target=ask) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    assert not [p for p in tmp_path.iterdir() if p.name.endswith('.tmp')]

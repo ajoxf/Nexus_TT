@@ -1,0 +1,566 @@
+"""The launcher. One file, no arguments:
+
+    py -3.11 start.py
+
+It brings up everything: the web UI and the engine, which reads PRICES
+from Interactive Brokers (IB Gateway or TWS, running and logged in on
+this PC). Nothing here sends an order: the trader places every one in TT.
+Three things make it the only file anyone has to run.
+
+**It starts the UI FIRST, even with nothing configured.** A fresh
+install has no price source, and IBKR's connection is entered ON THE
+SCREEN (the Exchanges page) - into `.env`, never into a file anyone edits
+by hand. No IBKR password exists anywhere in this program. A launcher that exits with "no accounts configured" leaves the
+operator with nowhere to enter them.
+
+**It watches the config and restarts what changed.** Accounts, symbols
+and the hedge ratio are read at startup by the engine, so when the operator saves an account the engine has to
+come back to see it. It does that itself, within a few seconds, and
+says so — rather than making a restart the operator's job to remember.
+
+**It never `terminate()`s a child that is running its own shutdown.**
+The coordinator writes the recorded book through on the way out;
+killing it half way is how a database is left mid-write.
+"""
+
+import argparse
+import json
+import logging
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+from ibtrader.config import TraderConfig, engine_hold_reasons
+
+#: The exit code for "the launcher fell over while running": the one
+#: code START-TRADING.bat starts the desk again on. Anything else (a
+#: refusal, a Ctrl+C) leaves it stopped.
+CRASHED = 75
+
+#: How long a child gets to finish its own shutdown before it is killed.
+#: Generous on purpose: the coordinator writes the book through first.
+SHUTDOWN_GRACE_SEC = 30.0
+BACKOFF_START_SEC = 1.0
+BACKOFF_MAX_SEC = 30.0
+
+
+#: Settings an older config.example.json pinned, that the desk has
+#: since changed on the trader's request: (name, pinned value, new value,
+#: why). Moved ONCE, at start, and said on the console - a value the
+#: example pinned is not one the trader chose. Anything else is kept.
+SETTING_MOVES = [
+    ('ROLL_WARN_DAYS', 5, 10,
+     'contracts within 10 days of expiry are highlighted (asked for '
+     '3 Dec 2026)'),
+]
+
+
+def move_pinned_settings(config_path):
+    """Apply SETTING_MOVES to config.json; returns what was moved."""
+    from ibtrader import config as cfg
+    try:
+        raw = cfg.load_raw(config_path)
+    except Exception:
+        return []
+    settings = raw.get('settings') or {}
+    moved = []
+    for name, pinned, new, why in SETTING_MOVES:
+        if name in settings and settings[name] == pinned:
+            settings[name] = new
+            moved.append(f'{name} {pinned} -> {new}: {why}')
+    if moved:
+        raw['settings'] = settings
+        cfg.save_raw(config_path, raw)
+    return moved
+
+
+def first_run(config_path):
+    """Make the files a first run needs, and say what happened.
+
+    A fresh clone has `config.example.json` and `.env.example` and
+    nothing else. Copying them here means the operator never has to
+    know that, and never has to open a text editor to start.
+    """
+    made = []
+    if not os.path.exists(config_path):
+        example = 'config.example.json'
+        if os.path.exists(example):
+            shutil.copyfile(example, config_path)
+        else:
+            with open(config_path, 'w', encoding='utf-8') as f:
+                json.dump({'accounts': {}, 'pairs': {}, 'settings': {}}, f,
+                          indent=2)
+        made.append(config_path)
+    env = os.path.join(os.path.dirname(os.path.abspath(config_path)) or '.',
+                       '.env')
+    if not os.path.exists(env):
+        if os.path.exists('.env.example'):
+            shutil.copyfile('.env.example', env)
+        else:
+            open(env, 'a').close()
+        try:
+            os.chmod(env, 0o600)         # passwords live here
+        except OSError:
+            pass
+        made.append(env)
+    return made
+
+
+def engine_fingerprint(config_path):
+    """What the RUNNERS and the coordinator read at startup.
+
+    Only these fields: a change to any of them means the engine is
+    running on stale information and has to come back. Everything else
+    the UI applies live, and restarting for it would interrupt trading
+    for no reason.
+    """
+    try:
+        with open(config_path, 'r', encoding='utf-8') as f:
+            raw = json.load(f)
+    except (OSError, ValueError):
+        return None                      # mid-write; try again next pass
+    accounts = {
+        name: {key: (account or {}).get(key)
+               for key in ('exchange',)}
+        for name, account in (raw.get('accounts') or {}).items()}
+    pairs = {
+        key: {field: (pair or {}).get(field)
+              for field in ('leg_a', 'leg_b', 'hedge_ratio', 'enabled')}
+        for key, pair in (raw.get('pairs') or {}).items()}
+    # A key typed again on the Exchanges page keeps its .env NAME, so the
+    # names alone would never notice it: a digest of .env itself does
+    # (the digest only - no value is held or logged here).
+    import hashlib
+    env_path = os.path.join(os.path.dirname(os.path.abspath(config_path)),
+                            '.env')
+    try:
+        with open(env_path, 'rb') as f:
+            env_digest = hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        env_digest = None
+    return json.dumps({'accounts': accounts, 'pairs': pairs,
+                       'env': env_digest}, sort_keys=True)
+
+
+def load_env(config_path):
+    """Load the .env beside `config_path` into this process, over what
+    is already set. Values are never printed."""
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return
+    env = os.path.join(os.path.dirname(os.path.abspath(config_path))
+                       or '.', '.env')
+    if os.path.exists(env):
+        load_dotenv(env, override=True)
+
+
+def check_config(path):
+    """Refuse to start on a clash, and say which field to correct.
+
+    Every one of these is also refused at SAVE time, in the UI. This is
+    the backstop for a config edited by hand.
+    """
+    problems = []
+    if not path:
+        return problems
+    # The keys live in .env, beside the config. Read FRESH each time,
+    # and over anything inherited: a key saved on the Exchanges page a
+    # moment ago is what the engine will use, so it is what decides
+    # whether the engine may start. Without this the launcher never saw
+    # a key at all and held the engine for ever.
+    load_env(path)
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            raw = json.load(f)
+    except OSError as e:
+        return [f'could not read {path}: {e}']
+    except ValueError as e:
+        return [f'{path} is not valid JSON: {e}. Fix the file, or delete '
+                f'it to start over — the engine waits here until it reads.']
+    try:
+        # The real load, with everything it validates. Anything it
+        # raises is a problem to PRINT and wait on, never a traceback
+        # out of the launcher: a launcher that dies here leaves the web
+        # process serving the last status file it had, and the screen
+        # shows an old market with no engine behind it.
+        TraderConfig.from_raw(raw, path)
+    except Exception as e:
+        return [f'{path} could not be loaded: {type(e).__name__}: {e}']
+    # No price source at all: the same list the web screen reads to say
+    # why the engine is waiting (`config.engine_hold_reasons`).
+    problems.extend(engine_hold_reasons(raw))
+    return problems
+
+
+class Child:
+    def __init__(self, name, argv):
+        self.name = name
+        self.argv = argv
+        self.process = None
+        self.backoff = BACKOFF_START_SEC
+        self.started_at = None
+
+    def start(self):
+        # UTF-8 end to end: a Windows console on its default code page
+        # turns every em dash and "—" in a log line into mojibake.
+        env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUTF8='1')
+        self.process = subprocess.Popen(self.argv, env=env)
+        self.started_at = time.time()
+        print(f'[launcher] started {self.name} (pid {self.process.pid})')
+
+    def alive(self):
+        return self.process is not None and self.process.poll() is None
+
+    def restart_if_dead(self):
+        if self.alive():
+            # A child that has stayed up is not in trouble any more, so
+            # the next crash starts from a short wait again.
+            if time.time() - self.started_at > 60:
+                self.backoff = BACKOFF_START_SEC
+            return False
+        code = self.process.returncode if self.process else None
+        print(f'[launcher] {self.name} exited ({code}) — restarting in '
+              f'{self.backoff:g}s')
+        time.sleep(self.backoff)
+        self.backoff = min(self.backoff * 2, BACKOFF_MAX_SEC)
+        self.start()
+        return True
+
+    def stop(self):
+        """Ask, then wait, and only then insist."""
+        if not self.alive():
+            return
+        self.process.send_signal(signal.SIGTERM)
+        try:
+            self.process.wait(timeout=SHUTDOWN_GRACE_SEC)
+        except subprocess.TimeoutExpired:
+            print(f'[launcher] {self.name} did not finish its shutdown in '
+                  f'{SHUTDOWN_GRACE_SEC:g}s — killing it. The recorded '
+                  f'book is in the database; nothing was ever sent.')
+            self.process.kill()
+
+
+def open_window_wanted(config_path):
+    """Should this start open a window at all?
+
+    A setting rather than a flag, because it is a property of the DESK -
+    the trader who runs the page as a PWA wants it off every morning,
+    not once. Read here and nowhere else; the launcher reads it at
+    startup, so it is deliberately NOT one of the hot settings the
+    Settings pane can change, which would look applied while nothing
+    had happened.
+
+    Missing, unreadable or unparseable config: TRUE. A trader whose
+    config has a problem still needs the screen that fixes it.
+    """
+    try:
+        with open(config_path, encoding='utf-8') as handle:
+            raw = json.load(handle)
+        setting = (raw.get('settings') or {}).get('OPEN_WINDOW_ON_START')
+    except Exception:
+        return True
+    if setting is None:
+        return True
+    if isinstance(setting, str):
+        return setting.strip().lower() not in ('false', 'no', '0', 'off')
+    return bool(setting)
+
+
+def page_is_served(url):
+    """Did the screen actually answer? Injected in tests as `probe`."""
+    import urllib.error
+    import urllib.request
+    try:
+        with urllib.request.urlopen(url, timeout=2.0):
+            return True
+    except urllib.error.HTTPError:
+        # It ANSWERED. A 404 or a 500 is a served page, and the screen
+        # is what shows the reason - refusing to open the window over
+        # it would hide the only diagnosis there is.
+        return True
+    except Exception:
+        return False
+
+
+def wait_until_serving(host, port, timeout=45.0, step=0.25,
+                       sleep=time.sleep, now=time.monotonic, probe=None):
+    """Block until the web process is actually accepting connections.
+
+    A fixed `sleep(2)` used to stand here, and on a PC that had just
+    finished the safety tests two seconds was not enough: the window
+    opened onto ERR_CONNECTION_REFUSED, the trader reloaded or opened
+    the app themselves, and ended up with two windows on the same
+    screen.
+
+    A REAL REQUEST, not a bare TCP connect. The listening socket exists
+    from the moment the server binds, which is before it can answer
+    anything - a connect that succeeds there proves only that the port
+    is taken. Asking for the page proves the page is servable, which is
+    the thing the window is about to do.
+
+    How long that takes is a property of the machine, not a number
+    anybody can pick. Returns True when it is up, False if it never
+    came.
+    """
+    probe = probe or page_is_served
+    url = f'http://{host}:{port}/'
+    deadline = now() + timeout
+    while now() < deadline:
+        if probe(url):
+            return True
+        sleep(step)
+    return False
+
+
+def port_in_use(host, port):
+    """Is something already listening there?
+
+    Almost always the answer is "the last desk, still running".
+    Windows keeps that process alive when its console is closed the
+    wrong way, and the browser then goes on being served by the OLD
+    one — old page, old engine, and a pull that appears to do nothing
+    however many times it is run. That is a miserable thing to
+    diagnose from a screenshot, so it is refused here with the fix.
+    """
+    import socket
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.settimeout(0.5)
+    try:
+        return probe.connect_ex((host if host != '0.0.0.0' else '127.0.0.1',
+                                 int(port))) == 0
+    finally:
+        probe.close()
+
+
+def _utf8_console():
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding='utf-8', errors='replace')
+        except Exception:
+            pass
+
+
+def main():
+    _utf8_console()
+    parser = argparse.ArgumentParser(description='NEXUS IB launcher')
+    parser.add_argument('--config', default='config.json')
+    parser.add_argument('--status', default='status.json')
+    parser.add_argument('--commands', default='commands.jsonl')
+    parser.add_argument('--results', default='results.json')
+    parser.add_argument('--db', default='ibtrader.db')
+    parser.add_argument('--web-port', type=int, default=8010)
+    parser.add_argument('--host', default='127.0.0.1',
+                        help='the UI has no password — leave this on '
+                             'localhost and reach it through a tunnel')
+    parser.add_argument('--no-web', action='store_true',
+                        help='engine only, no browser UI')
+    parser.add_argument('--print-shortcut', action='store_true',
+                        help='print the command a desktop shortcut should '
+                             'run, and exit — the installer uses this so '
+                             'the shortcut and the launcher cannot drift '
+                             'apart about what "open Nexus" means')
+    parser.add_argument('--no-browser', action='store_true',
+                        help='do not open a browser window')
+    args = parser.parse_args()
+
+    if args.print_shortcut:
+        # Before anything else starts: this answers a question and
+        # trades nothing.
+        from ibtrader import appwindow
+        line = appwindow.shortcut_target(
+            f'http://127.0.0.1:{args.web_port}/')
+        print(line or '')
+        return 0 if line else 1
+
+    # The launcher's own decisions - which children it started, which
+    # it restarted, why it held the engine down - go on disk too. It is
+    # the process that knows what the others were told to do.
+    try:
+        from ibtrader import logsetup
+        logging.basicConfig(level=logging.INFO,
+                            format='%(asctime)s [launcher] %(message)s',
+                            handlers=[logging.StreamHandler(sys.stdout)])
+        logsetup.setup('launcher')
+    except Exception:
+        pass                       # never stop a start over a log file
+
+    made = first_run(args.config)
+    for line in move_pinned_settings(args.config):
+        print(f'[launcher] setting changed: {line}')
+    for path in made:
+        print(f'[launcher] created {path}')
+
+    if not args.no_web and port_in_use(args.host, args.web_port):
+        print(f'\n[launcher] PORT {args.web_port} IS ALREADY IN USE.\n'
+              f'  Another desk is almost certainly still running — '
+              f'and your browser is being served by THAT one, which is why '
+              f'a pull can look like it did nothing.\n'
+              f'  Close the other black window (or end its python.exe in '
+              f'Task Manager), then start this again.\n'
+              f'  To run a second copy deliberately: '
+              f'python start.py --web-port {args.web_port + 1}\n')
+        return 1
+
+    url = f'http://127.0.0.1:{args.web_port}/'
+    web = None
+    if not args.no_web:
+        # FIRST, and before anything can refuse to start: the accounts
+        # are entered on this page, so it has to be reachable even when
+        # there are none.
+        web = Child('web', [sys.executable, '-m', 'ibtrader.webapp',
+                            '--config', args.config, '--status', args.status,
+                            '--commands', args.commands,
+                            '--results', args.results, '--db', args.db,
+                            '--host', args.host,
+                            '--port', str(args.web_port)])
+        web.start()
+        print(f'[launcher] the screen is at {url}')
+        # TWO REASONS THIS IS NOT JUST "OPEN THE BROWSER".
+        #
+        # It waits for the port. Opening at a fixed two seconds put
+        # ERR_CONNECTION_REFUSED in front of the trader on any machine
+        # that was busy - and the natural response, opening the app by
+        # hand, is what left two windows on one screen.
+        #
+        # And it can be turned off. A desk that has installed the page
+        # as a PWA already has its window, in its own browser profile;
+        # this one cannot see that and would open a second. Set
+        # OPEN_WINDOW_ON_START to false in config.json and this start
+        # leaves the screen to the window the trader already keeps.
+        if not args.no_browser and open_window_wanted(args.config):
+            if wait_until_serving(args.host, args.web_port):
+                # SAID, immediately before it happens. A trader who
+                # sees a refused page can now tell from this window
+                # whether it was this launcher that opened it - and if
+                # this line is not above it, it was something else:
+                # a pinned tab, a restored session, or a PWA that
+                # Windows starts at sign-in.
+                print('[launcher] opening the screen now')
+                # A WINDOW OF ITS OWN, not a tab. See
+                # ibtrader/appwindow.py for why that matters on a
+                # screen that sends live orders.
+                from ibtrader import appwindow
+                appwindow.open_window(url)
+            else:
+                print(f'[launcher] the screen has not come up yet - no '
+                      f'window was opened. Browse to {url} once it does, '
+                      f'and send whatever this window prints below to '
+                      f'whoever maintains this.')
+
+    engine = Engine(args)
+    fingerprint = None
+    said = None                    # the problems already printed
+    try:
+        while True:
+            if web is not None:
+                web.restart_if_dead()
+
+            problems = check_config(args.config)
+            current = engine_fingerprint(args.config)
+            if problems:
+                # Refuse to run the ENGINE on a clashing config, but
+                # keep the screen up: the page that fixes it is the one
+                # being served. Said ONCE per distinct problem: this
+                # loop re-reads the file every three seconds, and the
+                # same paragraph scrolling forever buries whatever the
+                # operator does next.
+                engine.stop('the configuration has a clash')
+                if problems != said:
+                    for problem in problems:
+                        print(f'[launcher] {problem}')
+                    print('[launcher] fix it on the Exchanges page; the '
+                          'engine starts itself when it is right')
+                    said = problems
+                fingerprint = None
+                time.sleep(3.0)
+                continue
+            if said:
+                print('[launcher] the configuration reads — starting the '
+                      'engine')
+                said = None
+
+            if current is not None and current != fingerprint:
+                if fingerprint is not None:
+                    print('[launcher] the accounts or pairs changed — '
+                          'restarting the engine to pick it up')
+                fingerprint = current
+                engine.restart()
+                if not engine.children:
+                    print('[launcher] no price source is configured yet. '
+                          f'Add IBKR on the Exchanges page at {url} — the '
+                          f'engine starts itself as soon as it is saved.')
+
+            engine.supervise()
+            time.sleep(1.0)
+    except KeyboardInterrupt:
+        print('\n[launcher] stopping — the engine writes the recorded '
+              'book through first, so give it a moment')
+        engine.stop('the launcher was stopped')
+        if web is not None:
+            web.stop()
+    except Exception as e:
+        # The launcher itself fell over while the desk was up. Its
+        # children are stopped cleanly (the book is written through),
+        # and CRASHED tells START-TRADING.bat to bring the whole desk
+        # back - a refusal (port in use, exit 1) or a Ctrl+C (0) never
+        # loops.
+        logging.exception('the launcher stopped unexpectedly')
+        print(f'[launcher] stopped unexpectedly: {type(e).__name__}: {e}')
+        engine.stop('the launcher stopped unexpectedly')
+        if web is not None:
+            web.stop()
+        return CRASHED
+
+
+class Engine:
+    """The engine process: the coordinator, which reads IBKR's prices."""
+
+    def __init__(self, args):
+        self.args = args
+        self.children = []
+
+    def restart(self):
+        self.stop('picking up a configuration change')
+        try:
+            config = TraderConfig.from_file(self.args.config)
+        except Exception as e:
+            # Belt to check_config's braces. The engine stays down, the
+            # screen stays up, and the loop tries again — an unreadable
+            # config is never an exception out of the launcher.
+            print(f'[launcher] {self.args.config} could not be loaded: '
+                  f'{type(e).__name__}: {e} — the engine stays down until '
+                  f'it reads')
+            self.children = []
+            return
+        self.children = []
+        if not config.accounts:
+            return
+        coordinator = Child('coordinator',
+                            [sys.executable, 'run_coordinator.py',
+                             '--config', self.args.config,
+                             '--status', self.args.status,
+                             '--commands', self.args.commands,
+                             '--results', self.args.results,
+                             '--db', self.args.db])
+        coordinator.start()
+        self.children.append(coordinator)
+
+    def supervise(self):
+        for child in self.children:
+            child.restart_if_dead()
+
+    def stop(self, why):
+        if not self.children:
+            return
+        print(f'[launcher] stopping the engine — {why}')
+        for child in reversed(self.children):
+            child.stop()
+        self.children = []
+
+
+if __name__ == '__main__':
+    raise SystemExit(main() or 0)
