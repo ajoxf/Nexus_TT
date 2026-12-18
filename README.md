@@ -69,13 +69,38 @@ here has run against real TT yet: run it on ProdSim first.
 
 ### Price history
 
-The TT .NET SDK streams prices but gives no history, so the bridge's
-`history` answers "TT: no price history through the .NET SDK" for now.
-The features that read history — the Algo's band warm-up from history,
-the backtest, the edge report, History & season, the scanner and the Pair
-check's beta — get that answer instead of a result until a history source
-is connected.
-The live band still builds from live prices.
+TT is asked first. The TT .NET SDK streams prices but gives no history,
+so the bridge's `history` answers "TT: no price history through the .NET
+SDK". Where TT gives none, the bars come from **where NEXUS IB reads
+them: IBKR's `reqHistoricalData` on IB Gateway** (MIDPOINT, then
+BID_ASK's mid), through NEXUS IB's own `ib_feed.py`.
+
+IBKR here is **history only**. It connects read-only, is asked for
+contracts and bars and nothing else, never gives a live price (the
+desk's prices are TT's) and never takes an order. To turn it on, add to
+**`.env`**:
+
+```
+IB_HISTORY=on
+IB_HOST=127.0.0.1
+IB_PORT=4001          # IB Gateway live; 4002 paper; TWS 7496 / 7497
+IB_CLIENT_ID=27       # NEXUS IB uses 17, so both can share one Gateway
+```
+
+and log into IB Gateway yourself (no IBKR password is kept here). It
+needs IBKR's CME market-data subscriptions, as NEXUS IB does.
+
+**Which IBKR contract.** Each TT contract is matched to ONE IBKR future
+by product, **last trade date**, multiplier and currency, never by the
+symbol alone. TT's contract month is the expiry month (CL Feb27 expires
+in January), so it is not compared. No match, or two, means that leg has
+no history, said in words. `[confirm]` on your PC: that TT's expiry date
+is IBKR's last trade date for the products you trade.
+
+With IBKR history off, the features that read history (the Algo's band
+warm-up from history, the backtest, the edge report, History & season,
+the scanner and the Pair check's beta) say so instead of a result. The
+live band still builds from live prices.
 
 ## Pairs: picked from TT, never typed
 

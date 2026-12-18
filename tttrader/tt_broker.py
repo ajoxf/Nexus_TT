@@ -829,7 +829,10 @@ def make_broker(account, ledger_path=None):
         bridge = SimTT(account)
     else:
         from .tt_bridge import BridgeClient
-        bridge = BridgeClient(account, host=account.host, port=account.port)
+        from .ib_history import with_ib_history
+        # History from IBKR where TT has none (NEXUS IB's source).
+        bridge = with_ib_history(
+            BridgeClient(account, host=account.host, port=account.port))
     return TTBroker(account, bridge, ledger_path=ledger_path)
 
 

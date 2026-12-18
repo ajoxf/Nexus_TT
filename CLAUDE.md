@@ -4,8 +4,16 @@ The NEXUS IB desk (`ajoxf/IBKR_StatArb`) ported onto Trading Technologies
 the way Mirror-MT5 (`nishant-patel-git/Mirror-MT5-Trader`) is Stat_Arb_W3
 ported onto MT5. ONE TT account (Orient Futures) gives the prices AND
 takes the orders, through the Nexus TT bridge (`ttbridge/`, the TT .NET
-SDK) on the same PC. CME / CBOT / NYMEX / COMEX futures. No IBKR, no
-follower accounts, no copying.
+SDK) on the same PC. CME / CBOT / NYMEX / COMEX futures. No follower accounts, no copying.
+
+**Price history**: TT first. Where TT gives none (the .NET SDK has
+none), the bars come from NEXUS IB's source, IBKR `reqHistoricalData`,
+through NEXUS IB's own `ib_feed.py` (`ib_history.py` wraps the bridge
+client). IBKR is HISTORY ONLY: read-only, contracts and bars, never a
+live price, never an order. The IB library is imported in `ib_feed.py`
+alone, and `tests/test_one_order_path.py` fails the build otherwise. A
+TT contract is matched to ONE IBKR contract by product, last trade date,
+multiplier and currency, never by symbol alone, never guessed.
 
 W3's order path is the specification: MARKET both legs in, closes by
 TICKET, the reconciler, the sweeps, the LIVE Algo. NEXUS IB is the

@@ -13,8 +13,9 @@ build:
    DEFINED in `tt_broker.py` only - the one broker.
 3. The wire's order ops (`order.submit`, `order.cancel`,
    `order.modify`) are written in `tt_bridge.py` only.
-4. No IB library and no TT order call anywhere: TT is not part of
-   this desk.
+4. IBKR is HISTORY ONLY (where TT gives none, as NEXUS IB reads it):
+   the IB library is imported in `ib_feed.py` alone, and no IB order
+   call appears anywhere - `ib_feed.py` included.
 5. In the C# bridge, the TT SDK's order classes appear in
    `ttbridge/Orders.cs` only - never beside the price code.
 
@@ -40,6 +41,8 @@ BROKER_VERBS = {'send_market_order', 'place_pending_limit',
                 'close_position_ticket', 'modify_pending', 'cancel_pending'}
 WIRE_OPS = {'order.submit', 'order.cancel', 'order.modify'}
 IB_LIBRARIES = ('ib_async', 'ib_insync', 'ibapi')
+#: The one module that may import the IB library: NEXUS IB's own file.
+IB_FILE = 'ib_feed.py'
 IB_ORDER_CALLS = {'placeOrder', 'cancelOrder', 'reqGlobalCancel',
                   'whatIfOrder', 'bracketOrder'}
 
@@ -85,7 +88,7 @@ def order_paths(root=ROOT):
                 module = getattr(node, 'module', None) or ''
                 for alias in node.names:
                     top = (module or alias.name).split('.')[0]
-                    if top in IB_LIBRARIES:
+                    if top in IB_LIBRARIES and name != IB_FILE:
                         found.append((rel, node.lineno, f'imports {top}'))
             if isinstance(node, ast.Attribute) and \
                     node.attr in IB_ORDER_CALLS:
@@ -144,6 +147,35 @@ def test_CONTROL_the_broker_and_the_client_may_do_their_own_jobs(tmp_path):
     root = _plant(tmp_path, CLIENT,
                   'def submit(self):\n    return self.call("order.submit")\n')
     assert order_paths(root) == []
+
+
+def test_CONTROL_the_IB_history_file_may_import_IB_but_never_order(
+        tmp_path):
+    root = _plant(tmp_path, IB_FILE, 'import ib_async\n')
+    assert order_paths(root) == []
+    root = _plant(tmp_path, IB_FILE,
+                  'import ib_async\ndef go(ib):\n    ib.placeOrder(1, 2)\n')
+    assert order_paths(root), 'an IB order in ib_feed.py was not caught'
+
+
+def test_IBKR_is_asked_for_history_and_contracts_only():
+    """ib_history.py, the one caller of ib_feed, asks it for contracts
+    and bars - never a live price, never a subscription."""
+    tree = ast.parse((ROOT / 'tttrader' / 'ib_history.py')
+                     .read_text('utf-8'))
+    asked = {n.func.attr for n in ast.walk(tree)
+             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+             and isinstance(n.func.value, ast.Attribute)
+             and n.func.value.attr == '_ib'}
+    asked |= {n.func.attr for n in ast.walk(tree)
+              if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+              and isinstance(n.func.value, ast.Name) and n.func.value.id == 'ib'}
+    assert asked <= {'rates', 'history_between', 'all_months', 'is_alive',
+                     'initialize', 'shutdown'}, asked
+    others = [p.name for p in _sources(ROOT)
+              if p.name not in ('ib_history.py', IB_FILE)
+              and 'ib_feed' in p.read_text(encoding='utf-8')]
+    assert others == [], f'ib_feed used outside ib_history: {others}'
 
 
 def test_CONTROL_a_cancel_of_our_OWN_book_is_not_an_order(tmp_path):

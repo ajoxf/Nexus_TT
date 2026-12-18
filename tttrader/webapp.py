@@ -1242,8 +1242,9 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
             feed = SimTT(account)
         else:
             from .tt_bridge import BridgeClient
-            feed = BridgeClient(account, host=account.host,
-                                port=account.port)
+            from .ib_history import with_ib_history
+            feed = with_ib_history(BridgeClient(account, host=account.host,
+                                                port=account.port))
         leg = LocalLeg(feed)
         leg.connect()
         return leg

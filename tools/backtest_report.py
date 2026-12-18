@@ -92,7 +92,9 @@ def feed_for(account):
     # Prices only: the bridge client is never wrapped in the broker, so
     # this tool cannot send an order.
     from tttrader.tt_bridge import BridgeClient
-    return BridgeClient(account, host=account.host, port=account.port)
+    from tttrader.ib_history import with_ib_history
+    return with_ib_history(
+        BridgeClient(account, host=account.host, port=account.port))
 
 
 def connect(config, pair):
