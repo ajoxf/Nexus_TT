@@ -1,9 +1,0 @@
-.env
-config.json
-mirror_state.json
-mappings.json
-logs/
-__pycache__/
-*.pyc
-ttservice/bin/
-ttservice/obj/
