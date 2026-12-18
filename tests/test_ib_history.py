@@ -41,6 +41,7 @@ class FakeTT:
         self.contracts = {c['con_id']: c for c in contracts}
         self.bars = bars or {}
         self.submitted = []
+        self.account = SimpleNamespace(name='tt', is_sim=False)
 
     def contract(self, key):
         return self.contracts.get(str(key))
@@ -203,3 +204,38 @@ def test_settings_are_NEXUS_IBs_keys_with_their_own_client_id():
     s = settings({'IB_APP': 'TWS', 'IB_PORT': '7500', 'IB_CLIENT_ID': '5'})
     assert (s.app, s.port, s.client_id) == ('TWS', 7500, 5)
     assert ib_history.DEFAULT_CLIENT_ID != 17     # NEXUS IB's own
+
+
+# -- the screen's words ---------------------------------------------------
+
+def test_a_leg_says_where_its_history_came_from(history):
+    from tttrader.legs import LocalLeg
+    leg = LocalLeg(history)
+    assert leg.history_from('500') == (None, None)        # not asked yet
+    leg.rates('500', 15, 5)
+    assert leg.history_from('500') == ('IBKR MIDPOINT', None)
+
+
+def test_CONTROL_a_leg_with_no_history_says_why(made, gateway):
+    from tttrader.legs import LocalLeg
+    leg = LocalLeg(TTHistory(FakeTT([TT_CL]), ib_settings=OFF))
+    assert leg.rates('500', 15, 5) is None
+    source, note = leg.history_from('500')
+    assert source is None and 'IB_HISTORY=on' in note
+
+
+def test_a_price_source_with_no_fallback_names_itself():
+    from tttrader.legs import LocalLeg
+    sim = SimpleNamespace(account=SimpleNamespace(name='tt', is_sim=True))
+    assert LocalLeg(sim).history_from('1') == ('simulator', None)
+    tt = SimpleNamespace(account=SimpleNamespace(name='tt', is_sim=False))
+    assert LocalLeg(tt).history_from('1') == ('TT', None)
+
+
+def test_the_algo_records_both_legs_sources_and_says_them(history):
+    from tttrader.algodesk import _sources_text
+    assert _sources_text({'a': {'source': 'IBKR MIDPOINT'},
+                          'b': {'source': 'IBKR MIDPOINT'}}) == 'IBKR MIDPOINT'
+    assert _sources_text({'a': {'source': 'TT'},
+                          'b': {'source': 'IBKR BID_ASK'}}) == \
+        'A: TT, B: IBKR BID_ASK'

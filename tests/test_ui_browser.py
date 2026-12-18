@@ -9313,3 +9313,46 @@ def show_pnl_check(page, check):
         UI.state.monitorTab = 'positions';
         UI.render();
     }""", check)
+
+
+def _history_source_text(page, sources):
+    """The Algo window's history-source line for a published block."""
+    open_ladder(page)
+    publisher = page.paths['publisher']
+    publisher.algo = 'ALGO'
+    publisher.algo_block = _algo_block(
+        history={'note': 'collecting', 'sources': sources})
+    try:
+        publisher.publish()
+        page.wait_for_selector('.window.algowin .aw-hsrc', timeout=WAIT)
+        page.evaluate('() => window.MT5Trader.render()')
+        return page.evaluate(
+            "() => [...document.querySelectorAll('.window.algowin .aw-hsrc,"
+            " .window.algowin .aw-hsrc-why')].map(n => n.textContent)"
+            ".join(' | ')")
+    finally:
+        publisher.algo = 'NONE'
+        publisher.algo_block = None
+        publisher.publish()
+        page.wait_for_function(
+            "() => !document.querySelector('.window.algowin')", timeout=WAIT)
+
+
+def test_the_algo_window_says_where_each_legs_history_came_from(page):
+    """TT first, IBKR where TT has none - each leg says which."""
+    text = _history_source_text(page, {
+        'a': {'source': 'IBKR MIDPOINT', 'note': None},
+        'b': {'source': 'TT', 'note': None}})
+    assert 'History from' in text
+    assert 'A IBKR MIDPOINT' in text and 'B TT' in text, text
+    assert 'B:' not in text                      # no why when there are bars
+
+
+def test_CONTROL_a_leg_with_no_history_says_why_in_words(page):
+    why = ('TT gives no price history, and IBKR history is off - set '
+           'IB_HISTORY=on in .env and log into IB Gateway, as for NEXUS IB')
+    text = _history_source_text(page, {
+        'a': {'source': None, 'note': why},
+        'b': {'source': None, 'note': why}})
+    assert 'A none' in text and 'B none' in text, text
+    assert 'IB_HISTORY=on' in text, text

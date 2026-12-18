@@ -4089,7 +4089,29 @@
     return row && row.algo_window ? 'FAIR_SPREAD' : 'NONE';
   }
 
-  function warmupHtml(warmup) {
+  // Where each leg's history came from: TT, or IBKR where TT has none
+// (NEXUS IB's source), or the simulator - and why a leg has none, in
+// the source's own words. Nothing asked yet is a dash, never a guess.
+function historySourceHtml(sources) {
+  if (!sources) { return ''; }
+  function leg(side) {
+    var row = sources[side] || {};
+    var text = row.source || (row.note ? 'none' : DASH);
+    return '<span class="aw-hsrc-leg' + (row.source ? '' : ' none') +
+      '" title="' + escapeHtml(row.note || '') + '">' +
+      side.toUpperCase() + ' ' + escapeHtml(text) + '</span>';
+  }
+  var notes = ['a', 'b'].map(function (side) {
+    var row = sources[side] || {};
+    return row.source || !row.note ? ''
+      : '<div class="aw-hsrc-why">' + side.toUpperCase() + ': ' +
+        escapeHtml(row.note) + '</div>';
+  }).join('');
+  return '<div class="aw-hsrc"><span>History from</span>' + leg('a') +
+    leg('b') + '</div>' + notes;
+}
+
+function warmupHtml(warmup) {
     /* The live warm-up: minutes of live prices watched since the Algo
      * was turned on, against the minutes it needs. No entry until full —
      * a band loaded from MT5's history in a second is not a feed that
@@ -6187,7 +6209,8 @@
       (block.ready ? 'ok' : 'wait') + '" style="width:' +
       (block.ready ? 100 : pct) + '%"></div></div><span>' +
       (block.ready ? 'candles ready' : count + '/' + needed + ' candles') +
-      '</span></div>' + warmupHtml(block.warmup) +
+      '</span></div>' + historySourceHtml(history.sources) +
+      warmupHtml(block.warmup) +
       algoMarginHtml(row, filters.qty || params.algo_qty || 1);
 
     // -- FILTERS -----------------------------------------------------------

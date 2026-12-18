@@ -611,3 +611,12 @@
 .sc-tag.sc-none { background: #f2f4f7; color: #667085; }
 .sc-tag.sc-pass { color: #98a2b3; }
 .window.scanwin .note { padding: 6px 10px; font-size: 11px; color: #475467; }
+
+/* Where each leg's history came from (Algo window, under Data). */
+.window.algowin .aw-hsrc {
+  display: flex; align-items: center; gap: 8px; margin-top: 2px;
+  color: var(--frame-muted);
+}
+.window.algowin .aw-hsrc-leg { font: 700 11px var(--mono); color: #222; }
+.window.algowin .aw-hsrc-leg.none { color: #c0392b; }
+.window.algowin .aw-hsrc-why { font-size: 10px; color: #c0392b; margin-top: 1px; }

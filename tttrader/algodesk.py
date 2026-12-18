@@ -175,8 +175,8 @@ class _Run:
         #: The arming last written down with the warm-up.
         self.armed_saved = {'BUY': False, 'SELL': False}
         self.started_at = started_at
-        self.history = {'state': 'pending', 'note': None, 'at': None,
-                        'candles': 0}
+        self.history = {'state': 'pending', 'note': None, 'sources': None,
+                        'at': None, 'candles': 0}
         self.recent = deque(maxlen=20)
         self.body = None
         #: The last stretch that confirmed and was HELD BACK: side, z,
@@ -680,20 +680,35 @@ class AlgoDesk:
             return
         history['at'] = now
         rows, note = self._history(pair, run, now)
+        sources = self.history_sources(pair)
+        history['sources'] = sources
+        where = _sources_text(sources)
         if rows:
             added = run.candles.seed(rows)
             history['candles'] = len(rows)
             if self.store is not None:
                 self._save(pair, run, rows, 'tt')
-            logging.info('[ALGO %s] %d candle(s) from TT, %d new',
-                         pair.key, len(rows), added)
+            logging.info('[ALGO %s] %d candle(s) from %s, %d new',
+                         pair.key, len(rows), where, added)
         if run.candles.stats()['ready']:
             history['state'] = 'done'
-            history['note'] = note or (f'{len(rows)} candles from TT'
+            history['note'] = note or (f'{len(rows)} candles from {where}'
                                        if rows else 'saved candles')
         else:
             history['state'] = 'collecting'
             history['note'] = note or 'collecting candles from the live price'
+
+    def history_sources(self, pair):
+        """Each leg's history source and why-not, for the screen:
+        {'a': {'source', 'note'}, 'b': {...}}."""
+        out = {}
+        for side, account, symbol in (('a', pair.account_a, pair.symbol_a),
+                                      ('b', pair.account_b, pair.symbol_b)):
+            leg = self.legs.get(account)
+            reader = getattr(leg, 'history_from', None)
+            source, note = reader(symbol) if reader else (None, None)
+            out[side] = {'source': source, 'note': note}
+        return out
 
     def history(self, pair, days):
         """`days` of closed spread candles from TT, for a backtest —
@@ -731,9 +746,14 @@ class AlgoDesk:
         except Exception as e:
             return [], f'TT history unavailable ({e}) — collecting live'
         if not bars_a or not bars_b:
-            which = 'leg A' if not bars_a else 'leg B'
-            return [], (f'TT returned no history for {which} — '
-                        f'collecting from the live price')
+            which, leg, symbol = (('leg A', leg_a, pair.symbol_a)
+                                  if not bars_a else
+                                  ('leg B', leg_b, pair.symbol_b))
+            reader = getattr(leg, 'history_from', None)
+            why = (reader(symbol) if reader else (None, None))[1]
+            return [], (f'no history for {which}'
+                        + (f' ({why})' if why else '')
+                        + ' — collecting from the live price')
         # TT's bars are stamped in UTC already: nothing to take off.
         offset_a = 0.0 if getattr(leg_a, 'bars_utc', False) \
             else self.offset_for(pair.account_a)
@@ -753,6 +773,15 @@ class AlgoDesk:
             return [], ('the two legs share no closed bars — collecting '
                         'from the live price')
         return rows, None
+
+
+def _sources_text(sources):
+    """'IBKR MIDPOINT' when both legs agree, else 'A: TT, B: IBKR ...'."""
+    a = (sources.get('a') or {}).get('source')
+    b = (sources.get('b') or {}).get('source')
+    if a and a == b:
+        return a
+    return f"A: {a or '—'}, B: {b or '—'}"
 
 
 def trend_drift(closes, length, lookback, sigma):

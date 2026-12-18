@@ -160,6 +160,23 @@ class LocalLeg:
             out.append(row)
         return out
 
+    def history_from(self, symbol):
+        """Where this leg's history bars came from, and why there are
+        none: (source, note). TT first, then IBKR (`ib_history.py`); the
+        simulator says it is the simulator. (None, None) when nothing
+        has been asked yet."""
+        raw = str(split_symbol(symbol)[0])
+        sources = getattr(self.broker, 'history_source', None)
+        notes = getattr(self.broker, 'history_note', None)
+        source = sources.get(raw) if isinstance(sources, dict) else None
+        note = notes.get(raw) if isinstance(notes, dict) else None
+        if source is None and not isinstance(sources, dict):
+            # A price source with no fallback: its bars are its own.
+            account = getattr(self.broker, 'account', None)
+            source = 'simulator' if getattr(account, 'is_sim', False) \
+                else 'TT'
+        return source, note
+
     def history_between(self, symbol, timeframe_min, start, end):
         """One contract's bars between two times (UTC epoch seconds), in
         the quoted units, for the long backtest: (bars, source) or
