@@ -1,118 +1,106 @@
-# NEXUS IB — futures spread signals
+# NEXUS TT — futures spreads, traded in TT
 
 The Stat_Arb_W3 spread desk — the same ladders, the same Algo with its
-arming, re-entry, filters, levels and backtest, the same Trading Monitor
-and Analysis — on **Interactive Brokers prices** for **CME, CBOT, NYMEX
-and COMEX futures**.
+arming, re-entry, filters, levels and backtest, the same Trading Monitor,
+Reconciler and Analysis — trading **CME, CBOT, NYMEX and COMEX futures**
+on **one TT account** (Orient Futures), the way Mirror-MT5 trades W3 on
+MT5. TT gives the prices and takes the orders, through the **Nexus TT
+bridge** (`ttbridge/`, built on the TT .NET SDK) running on the same PC.
 
-**This program never sends an order.** You place every order by hand in
-**TT** (TT Pro, Orient Futures). IBKR is used for prices and contract
-details only. Where W3 sent an order, NEXUS IB **records** one: a ladder
-click or a "Record it" on an Algo signal books both legs at the price on
-screen and tells you exactly what to enter in TT, and the Trading Monitor,
-the Algo's exits and Analysis all work from those recorded trades.
+It is NEXUS IB's futures desk — contracts picked from the broker, CME
+hours on the exchange's clock, margin entered from Orient, rolls, the
+picker, history, the scanner and the Risk page — with W3's order path in
+place of NEXUS IB's recording:
+
+- a ladder click sends **MARKET both legs**; a close targets the
+  position's **ticket**;
+- each ladder's **Algo** is **Off / Signals / LIVE**. Signals signals and
+  sends nothing; **LIVE trades**, is confirmed every time it is switched
+  on, is **off after every restart**, and while it is on the ladder takes
+  no manual orders (closes still work);
+- the **Reconciler** compares the book with what TT holds, closes nothing
+  it cannot explain, and offers to adopt or close an unclaimed position
+  by hand; working orders are swept at start-up and at shutdown.
 
 ## Running it (Windows)
 
 1. Install **Python 3.11, 64-bit** from python.org ("Add python.exe to
    PATH" ticked).
-2. Put this folder somewhere of its own, e.g. `C:\Users\Administrator\Nexus-IB`.
-3. Start **IB Gateway** (or TWS) and log in — see the setup section below.
+2. Put this folder somewhere of its own, e.g. `C:\Users\Administrator\Nexus-TT`.
+3. Put your TT app key in **`.env`** beside `config.json` — see below —
+   and start the **Nexus TT bridge** (`ttbridge\`, see its README).
 4. Double-click **`START-TRADING.bat`** (or run
    `powershell -ExecutionPolicy Bypass -File START-TRADING.ps1`).
 
 The launcher installs the dependencies, **runs the safety tests and
 refuses to start if one fails**, then starts the engine and opens the desk
-at **http://127.0.0.1:8010** (W3 uses 8000 and FIX-Trader 8765, so the
-desks never clash). Everything is UTF-8 and logs go to the console and
-`logs/`.
+at **http://127.0.0.1:8030** (W3 uses 8000, NEXUS IB 8010, so the desks
+never clash). The bridge listens on **127.0.0.1:8040**. Everything is
+UTF-8 and logs go to the console and `logs/`.
 
-To try it with no IB Gateway at all, choose **Simulator (demo)** as the
-source on the Exchanges page: made-up prices on the real contract specs.
+To try it with no TT at all, choose **Simulator (demo)** as the source on
+the Exchanges page: made-up prices and fills on the real contract specs.
 
 To update: `git pull`, then start it again.
 
-## Setting up IB Gateway / TWS for this program
+## Setting up TT for this program
 
-The program connects to IB Gateway (or TWS) **on this PC** over its local
-API socket. **No IBKR password is kept, seen or asked for anywhere in this
-program**: you log into IB Gateway / TWS yourself.
+- In **TT Setup**, create an **application key for the TT .NET SDK
+  (client side)** with trading allowed on your account.
+- Put it in **`.env`** on this PC as `TT_APP_KEY=...`. It is read by the
+  bridge alone: **never typed on a page, never in `config.json`, never in
+  a chat or a log line.** The Exchanges page shows only whether `.env`
+  holds one.
+- On the desk's **Exchanges** page, the **TT** row: the bridge's host and
+  port (blank = 127.0.0.1:8040), the **environment** — **ProdSim** (TT's
+  simulator) or **UatCert** until you have seen it trade, **ProdLive** for
+  real orders — and the **TT account** the orders go to. These are written
+  to `.env` (`TT_BRIDGE_HOST`, `TT_BRIDGE_PORT`, `TT_ENVIRONMENT`,
+  `TT_ACCOUNT`). **Test** says whether the bridge answered, on which
+  environment and account, and whether the key is there — each failure
+  with what to do.
+- While the bridge or TT is down, every pair is **dark**: nothing is
+  placed, anything resting is pulled, and the badge says **TT
+  DISCONNECTED**. Exits are never withheld by a guard.
 
-In **IB Gateway: Configure → Settings → API → Settings**
-(TWS: **File / Edit → Global Configuration → API → Settings**):
+**The bridge's C# is a draft** against the TT .NET SDK, with `[confirm]`
+markers where the SDK's exact names must be checked on your PC. Nothing
+here has run against real TT yet: run it on ProdSim first.
 
-- tick **Enable ActiveX and Socket Clients**;
-- tick **Read-Only API** — this program sends no order, and IB Gateway
-  should refuse one as well;
-- the **Socket port**: IB Gateway **4001** live / **4002** paper; TWS
-  **7496** live / **7497** paper (this program's default is IB Gateway
-  live, 4001);
-- **Trusted IPs: 127.0.0.1**, and allow connections from localhost only;
-- **daily auto-restart**: IB Gateway and TWS restart once a day (and IB
-  Gateway may ask you to log in again once a week). NEXUS IB rides through
-  it: the badge says **IBKR DISCONNECTED**, every exit alert stays standing
-  on the last prices with "prices not live", and every price line is
-  requested again when IBKR comes back — no restart of this program.
+### Price history
 
-Then, on the desk's **Exchanges** page, the **IBKR** row: the app (IB
-Gateway or TWS), host, port (blank = the app's default), client ID (a
-number no other API program on that Gateway uses), live or paper.
-**Test** says what answered — which app, its server version, live or
-paper, the market-data farms — and if nothing answers on that port it
-tries the other app's ports and says, for example, "found IB Gateway on
-4001 — use it?". It never switches by itself.
+The TT .NET SDK streams prices but gives no history, so the bridge's
+`history` answers "TT: no price history through the .NET SDK" for now.
+The features that read history — the Algo's band warm-up from history,
+the backtest, the edge report, History & season, the scanner and the Pair
+check's beta — get that answer instead of a result until a history source
+is connected.
+The live band still builds from live prices.
 
-**IBC** (the open-source IB Gateway controller) can automate IB Gateway's
-login and daily restart. It is optional and outside this program; this
-program never holds its credentials.
-
-### Market-data subscriptions
-
-Subscribe, in IBKR's **Client Portal → Settings → Market Data
-Subscriptions**, to the **non-professional, top-of-book** data for the
-exchanges your pairs use: **CME, CBOT, NYMEX and COMEX** (a few dollars a
-month each). Top of book is all a spread needs. A missing subscription is
-said on the ladder, the Algo window and the Pair check in IBKR's own
-words — e.g. "IBKR market-data subscription missing for NYMEX — subscribe
-in Client Portal" — and **delayed data is never used**.
-
-IBKR streams a limited number of lines at once (100 on most accounts);
-the badge counts them and warns before the limit.
-
-## Pairs: picked from IBKR, never typed
+## Pairs: picked from TT, never typed
 
 **+ → New pair** opens the picker: search a product ("gold", "GC",
-"COMEX"), pick a month for each leg from IBKR's own list (expiry, days
-left, volume and open interest, the liquid month marked), then **Check
-pair**. The Pair check shows each leg's conId, local symbol, exchange,
-trading class, multiplier, tick and tick value, currency and hours, the
-market-data state, the hours both legs trade, the expiries, **β from
-history** with correlation, half-life and an Engle-Granger p-value,
-**whole-contract ratios** (β becomes the ratio's own effective β — never a
-fraction you cannot trade), and whether one sigma of the spread clears
-the round trip. Saving is refused, with the reason, while anything that
-prices the pair fails.
+"COMEX"), pick a month for each leg from TT's own list (expiry, days
+left, the liquid month marked), then **Check pair**. The Pair check shows
+each leg's TT instrument, exchange, multiplier, tick and tick value,
+currency and hours, the market-data state, the hours both legs trade,
+the expiries, **β from history** with correlation, half-life and an
+Engle-Granger p-value, **whole-contract ratios** (β becomes the ratio's
+own effective β — never a fraction you cannot trade), and whether one
+sigma of the spread clears the round trip. Saving is refused, with the
+reason, while anything that prices the pair fails.
 
 **Analysis → Find pairs** compares every two of a basket of contracts on
-IBKR history and ranks them. A statistical screen on past prices, not a
+history and ranks them. A statistical screen on past prices, not a
 promise; nothing is added without your click.
 
-Calendars are two legs, front minus back. CME's exchange-listed spreads
-as ONE instrument are not offered until verified: run
-`py -3.11 tools\bag_check.py CL NYMEX` against your IB Gateway and
-compare its combo quote with TT Pro's quote for the same listed spread.
-The crack the same way: `py -3.11 tools\bag_check.py HO NYMEX --vs CL
---scale 42` prints IBKR's HO - CL combo beside what the two legs give
-(42 x HO - CL, $/bbl) for the nearest month both list (`--month YYYYMM`
-for another). If it matches TT's listed crack and is wider than the
-legs, IBKR shows the exchange's spread book; if it equals the legs, it
-is IBKR's own synthetic. Prices only.
+Calendars are two legs, front minus back.
 
 ## Is there an edge? (EDGE-REPORT.bat)
 
 Double-click `EDGE-REPORT.bat` (or `py -3.11 tools\edge_report.py
---pair "HO CL"`) with IB Gateway logged in. For every enabled pair it
-replays the saved Algo over the last 30 days of IBKR candles and asks,
+--pair "HO CL"`) with the bridge running. For every enabled pair it
+replays the saved Algo over the last 30 days of TT candles and asks,
 in this order: enough trades (20)? profitable after the bid-ask and
 commission? better than the same trades entered at RANDOM candles?
 profitable in both halves of the window? It also says how fast the
@@ -125,15 +113,12 @@ a pair fails. Every pass is in sample - evidence, not proof.
 have held: each leg keeps its place in its chain (front, 2nd...) and
 rolls `ROLL_WARN_DAYS` before its last trade; each pair of months is
 replayed on its own, its band warmed on its own bars; a trade still on
-at a roll is closed there (ROLL) and charged. IBKR keeps expired futures
-for about two years, and the report says where its list starts. The
-first run reads every month from IBKR at its pace (about an hour a
-pair); expired months are kept in `reports\history_cache` after that.
+at a roll is closed there (ROLL) and charged. The report says where its list of months starts. Expired months are kept in `reports\history_cache` after that.
 Today's bid-ask is used for every month.
 
 ## Book risk (the Risk page)
 
-Click **Risk** in the title bar (or open `http://127.0.0.1:8010/risk`). Set
+Click **Risk** in the title bar (or open `http://127.0.0.1:8030/risk`). Set
 the **capital managed** there first: until it is set, no limit applies and
 VOL sizing is off. Every limit is a % of that capital, and 0 turns one off.
 
@@ -196,7 +181,7 @@ the simulator and `tests/fake_ib.py` so far.
 
 The bottom of each Algo window shows what this spread has been. Every
 number is a daily close of a contract that actually traded, read from
-IBKR. No continuous or roll-adjusted series is used: an adjusted series
+TT. No continuous or roll-adjusted series is used: an adjusted series
 shifts old prices by the roll gaps, so a spread built from it is not a
 price anyone could have traded.
 
@@ -210,7 +195,7 @@ price anyone could have traded.
 - **Which days count.** Only days on which both legs have a daily bar.
   Today is left out because its session isn't over; the live mid stands
   for today.
-- **How far back.** As far as IBKR keeps expired futures, about 2 years
+- **How far back.** As far as TT keeps expired futures, about 2 years
   (`HISTORY_MONTHS`, 24 by default). The panel always gives the span.
 - **The spread.** B − β × A, with today's β on every day, in the quoted
   units (a leg read × 42 is × 42 here too).
@@ -226,7 +211,7 @@ It shows:
    closes; hover over it for the number of days, the low and the high.
    A month with no days shows "—".
 
-The footnote gives the contracts at each end, and which IBKR price each
+The footnote gives the contracts at each end, and which TT price each
 contract's bars came from (MIDPOINT, BID_ASK or TRADES).
 
 **How it is read.** The read runs in the background, one pair at a time.
@@ -238,9 +223,9 @@ only ask for the live months. Load reads again.
 
 **Kept between runs.** Each pair's finished History is also kept on
 disk, in `reports/history_cache/pair_<pair>.json`. After a restart the
-panel shows it at once, with "history read <date>", and asks IBKR for
+panel shows it at once, with "history read <date>", and asks TT for
 nothing. Once it is more than 6 hours old it is read again in the
-background (only the live months go to IBKR) while the kept copy stays
+background (only the live months go to TT) while the kept copy stays
 on screen. If that read fails, the kept copy stays and the panel says
 so. A kept file for other contracts, or another `HISTORY_MONTHS`, is
 ignored.
@@ -251,7 +236,7 @@ It is a reading; no signal is taken on it.
 
 **+ → Spread scanner.** Every spread in the catalogue (`catalogue.SPREADS`:
 calendars, cracks, the crush legs, WTI / Brent, gold / silver, ICE softs,
-ICE gasoil, SGX iron ore and more), read from IBKR's daily closes and
+ICE gasoil, SGX iron ore and more), read from TT's daily closes and
 ranked. A screen on past prices, not a signal: nothing is built or
 recorded from it. **Build pair** opens the picker with both legs.
 
@@ -261,12 +246,12 @@ recorded from it. **Build pair** opens the picker with both legs.
   spaced `HISTORY_REQUEST_GAP_SEC` (15 s) apart, so the Algo's candles
   and the History panel come first. A full scan is about 50 contracts,
   so about 15 minutes. The result is kept in `reports/scan/latest.json`;
-  a restart shows it without asking IBKR. While IBKR is not connected
+  a restart shows it without asking TT. While TT is not connected
   it waits, and says so.
 - **Which markets.** `SCAN_GROUPS`: Energy, Metals, Grains, Softs,
-  Livestock. A product IBKR does not give you (no subscription, or a
-  symbol IBKR does not know) is listed as NOT SCORED with IBKR's own
-  words. IBKR's symbols for ICE gasoil (`GOIL`) and SGX iron ore
+  Livestock. A product TT does not give you (no subscription, or a
+  symbol TT does not know) is listed as NOT SCORED with TT's own
+  words. TT's symbols for ICE gasoil (`GOIL`) and SGX iron ore
   (`FEF`) are not confirmed: the first scan will say.
 - **Which contracts.** Liquid months only, none within `ROLL_WARN_DAYS`
   of its last trade: an inter-commodity spread is each product's front
@@ -287,17 +272,22 @@ recorded from it. **Build pair** opens the picker with both legs.
   passes, not stretched now. Telegram says each NEW stretched spread
   once.
 - Two currencies are never priced (no FX is assumed); a leg with no
-  multiplier or tick from IBKR is said, never taken as zero.
+  multiplier or tick from TT is said, never taken as zero.
 
-## Recorded trades, margin and costs
+## Orders, margin and costs
 
-- A click or "Record it" records both legs **at the touch** in whole
-  contracts under a `REC-n` ticket, and a toast says what to place in TT.
-  Correct each leg to the **TT fill** (Positions → TT fills…): until you
-  do, slippage reads "—", never 0.00.
-- Closes (Close, CLOSE ALL, the Algo's TP / SL / z / mean / time exits, a
-  level reached, the overnight rule) record the close and raise an **exit
-  alert** — a chime, Telegram if set — kept until you acknowledge it.
+- A click sends **both legs at MARKET** (an IOC limit at the touch plus
+  `TT_IOC_PROTECTION_TICKS`, so a thin book cannot fill far away), in
+  whole contracts, under a ticket of the desk's own (tag `nx<n>` in TT).
+  If one leg fills and the other does not, the desk escalates and, failing
+  that, unwinds the filled leg by its ticket — a naked leg is never left
+  standing silently.
+- Closes (Close, CLOSE ALL, Flatten, the Algo's TP / SL / z / mean / time
+  exits, a level reached, the overnight rule) close by **ticket**, never
+  more than TT holds.
+- **The journal** is what TT says it filled, ours and anything typed into
+  TT directly alike; the Slippage tab measures each fill against the price
+  that was clicked.
 - **Costs**: commission plus exchange and clearing fees **per contract per
   side**, from Orient — the desk default on the Exchanges page (a
   placeholder until you enter Orient's), or the pair's own.
@@ -310,21 +300,15 @@ recorded from it. **Build pair** opens the picker with both legs.
   before it, and **Roll…** in the pair's settings — a new pair on the new
   months with this one's settings; the band starts afresh. Never silent.
 
-## Licensing caveat — please read
-
-This desk uses IBKR market data for a person who decides and trades by
-hand in TT. CME licenses data processed by a program ("non-display") 
-separately from data a person reads. Confirm with IBKR that alert-only
-use under a **non-professional** subscription is allowed for you. Nothing
-in this program may trade on the data — and nothing in it can.
-
 ## For developers
 
 - `pytest tests/ -q` must pass before every commit (the launcher refuses to
-  start the desk otherwise). Browser tests need Playwright's Chromium.
-- `CLAUDE.md` holds this desk's rules; `SHARED.md` lists the files still
-  shared with W3 and how to carry a W3 fix across.
-- `tests/test_no_order_path.py` fails the build if any module defines,
-  imports or calls an order path, or imports the IB library outside
-  `tttrader/ib_feed.py`.
-- `tests/fake_ib.py` stands in for IB Gateway / TWS.
+  start the desk otherwise). Browser tests need Python Playwright and a
+  Chromium.
+- `CLAUDE.md` holds this desk's rules; `SHARED.md` lists what is shared
+  with W3, Mirror-MT5 and NEXUS IB, and how to carry a fix across.
+- `tests/test_one_order_path.py` fails the build if any module but
+  `tttrader/tt_broker.py` sends, changes or cancels an order, or anything
+  but `tttrader/tt_bridge.py` speaks the bridge's wire.
+- `tttrader/tt_sim.py` and `tests/fake_ttbridge.py` stand in for TT and the
+  bridge.

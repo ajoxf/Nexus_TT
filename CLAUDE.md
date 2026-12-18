@@ -1,57 +1,76 @@
-# Working on NEXUS IB — futures spread signals
+# Working on NEXUS TT — futures spreads, traded in TT
 
-A copy of the Stat_Arb_W3 desk (`ajoxf/Stat_Arb_W3`, branch
-`claude/crypto-arbitrage-system-RN3Jr-c2Lx8`). It reads its prices from
-Interactive Brokers (IB Gateway or TWS) for CME / CBOT / NYMEX / COMEX
-futures, and it **never sends an order**: the trader places every order
-by hand in TT (Orient Futures). Where W3 sent an order, this desk
-RECORDS one.
+The NEXUS IB desk (`ajoxf/IBKR_StatArb`) ported onto Trading Technologies
+the way Mirror-MT5 (`nishant-patel-git/Mirror-MT5-Trader`) is Stat_Arb_W3
+ported onto MT5. ONE TT account (Orient Futures) gives the prices AND
+takes the orders, through the Nexus TT bridge (`ttbridge/`, the TT .NET
+SDK) on the same PC. CME / CBOT / NYMEX / COMEX futures. No IBKR, no
+follower accounts, no copying.
 
-W3 is the specification. When in doubt, do what W3 does; `SHARED.md`
-lists the files that are still W3's and how to carry a fix across.
+W3's order path is the specification: MARKET both legs in, closes by
+TICKET, the reconciler, the sweeps, the LIVE Algo. NEXUS IB is the
+specification for everything futures (contracts, hours, margin entered
+from Orient, rolls, the picker, history, the scanner). When in doubt, do
+what those repos do; `SHARED.md` lists the files and how to carry a fix
+across.
 
 ## Hard rules
 
 - **`pytest tests/ -q` must pass before any commit**, and the launcher
   refuses to start the desk without it. Check the exit code; never hide
-  it behind `| tail`.
-- **No order path, anywhere.** No module defines, imports or calls
-  `placeOrder`, `cancelOrder`, `reqGlobalCancel`, `place_order` or the
-  like, and `ib_async` is imported ONLY by `tttrader/ib_feed.py`.
-  `tests/test_no_order_path.py` fails the build otherwise, and has a
-  control (a planted module that does so makes it fail).
-- **Read-only twice:** in code (above) and in the app (the user ticks
-  "Read-Only API" in IB Gateway / TWS, trusted IP 127.0.0.1 only).
-- **No IBKR password** is stored, seen or logged. The user logs into IB
-  Gateway / TWS themselves (optionally via IBC, outside this program).
+  it behind `| tail`. Nothing goes LIVE without the trader's typed
+  go-ahead.
+- **One order path.** `tttrader/tt_broker.py` is the ONLY module that
+  sends, changes or cancels an order (through the bridge's
+  `order.submit` / `order.cancel` / `order.modify`), and
+  `tttrader/tt_bridge.py` is the only one that speaks the wire. On the
+  C# side the TT order classes live only in `ttbridge/Orders.cs`.
+  `tests/test_one_order_path.py` fails the build otherwise, with
+  controls.
+- **Credentials live only in `.env`** — the TT app key (`TT_APP_KEY`) is
+  read by the bridge alone, never by this program, never typed on a
+  page, never in code, config, chat or a log line. The screen says only
+  WHETHER `.env` holds one. Personal details never go into code, config,
+  logs or the screen.
 - **The spread is `Leg B - beta x Leg A`**, built from the MID OF EACH
   LEG'S BOOK, never the last trade. Triggers read the EXECUTABLE side
   for their own direction; a position reads the OPPOSITE side to close.
 - **`L_B = L_A x C_A / (beta x C_B)`**, and `k = L_B x C_B` is the one
-  multiplier every spread-to-money conversion uses. C is the futures
-  contract's MULTIPLIER from IBKR. Futures trade in whole contracts: leg
-  B is rounded, the rounding is shown with the beta the rounded
-  quantities actually give, never hidden.
-- **Contracts are picked from IBKR, never typed.** The saved key is
-  IBKR's `conId`, always shown with trading class, multiplier and local
-  symbol. Never pick by symbol alone (GC / MGC differ by 10x).
-- **A leg whose tick, multiplier or currency is unknown records
+  multiplier every spread-to-money conversion uses. C is the contract's
+  multiplier from TT. Futures trade in whole contracts: leg B is
+  rounded, the rounding is shown with the beta the rounded quantities
+  actually give, never hidden.
+- **Contracts are picked from TT, never typed.** The saved key is TT's
+  instrument id, always shown with its name and multiplier. Never pick
+  by symbol alone (GC / MGC differ by 10x).
+- **A leg whose tick, multiplier or currency is unknown trades
   nothing**, and its pair enters nothing; the screen says which leg and
   why. Mixed-currency pairs cannot be priced; no silent FX.
-- **The Algo switch is OFF / SIGNALS.** The word LIVE appears nowhere.
-  Recorded trades are labelled RECORDED, tickets `REC-n`.
-- **A click or an Algo entry RECORDS** both legs at the executable side
-  at that moment, in whole contracts, and tells the trader exactly what
-  to enter in TT. Recorded fill prices are editable to the TT fill;
-  until corrected, slippage is `None` ("—"), never 0.00.
-- **Guards withhold ENTRY signals only**, each saying why. No guard
-  (stale, jump, session, kill) ever withholds an EXIT alert - with ONE
-  exception, asked for by the trader (7 Dec): a STOP (stop loss, z-stop)
-  is not taken on a quote while either leg's market is shut; the breach
-  is held and said on the panel, and fires at the reopen if still there.
-  Targets, mean reversion and time stops are never held. Exit
-  alerts are said once and kept until acknowledged; while IBKR is
-  disconnected they stand on the last prices with "prices not live".
+- **Closes target position TICKETS.** TT nets per instrument; the desk
+  keeps each trade as its own ticket (`TTBroker`'s ledger, tag `nx<n>`)
+  and never closes more than TT holds.
+- **Never attach broker-side stops to individual legs.** One leg
+  stopping alone converts the hedge into a naked position.
+- **Sweep our working orders at shutdown AND at startup**, tag-scoped.
+- **The book is persisted and recovered.** An empty book at startup
+  makes every live position look like an orphan; the reconciler
+  auto-closes nothing until recovery says the book is complete, and
+  never touches a position it cannot explain. Only one engine per book.
+- **Automatic orders come ONLY from a ladder's Algo in LIVE.** LIVE is
+  per ladder, confirmed every time it is switched on, and OFF after
+  every restart; Signals signals and sends nothing - the trader trades.
+  While a ladder is LIVE it takes NO new manual orders (closes still
+  work). The Algo trades through the same executor a click uses.
+  `algoexec.py` is the one Algo module that sends, and only via the
+  coordinator — `tests/test_algo.py` fails the build otherwise.
+- **Guards may withhold an ORDER; a guard must never prevent a close** —
+  with two agreed exceptions: the Algo's TAKE-PROFIT is confirmed on
+  prices read again before it is sent (`RECHECK_TAKE_PROFIT`), and a
+  STOP (stop loss, z-stop) is not taken on a quote while either leg's
+  market is shut; the breach is held, said on the panel, and fires at
+  the reopen if still there (asked for by the trader, 7 Dec). Targets,
+  mean reversion, time stops, the cutoff, kills and manual closes are
+  never held.
 - **Margin is never read as zero.** No margin entered = no TP/SL levels,
   and the window says so. Pair margin basis is Outright, Spread rate or
   Credit %, with its source and the date it was checked. Defaults are
@@ -59,22 +78,25 @@ lists the files that are still W3's and how to carry a fix across.
 - **Never roll silently.** One pair's history never mixes two contract
   months; a roll is a new pair or an explicit Roll that restarts the
   band.
-- **Credentials live only in `.env`** — never in code, config, chat or a
-  log line. Personal details never go into code, config, logs or the
-  screen.
-- **The book is persisted and recovered.** Only one engine per book.
-- **Telegram is a remote desk, not a trader.** It may switch an Algo
-  between OFF and SIGNALS and change its settings, and deliver alerts —
-  nothing that would be an order.
+- **Telegram is a remote desk, not a trader.** `telegram.py` goes
+  through the web app's own routes; only ids in
+  `TELEGRAM_ALLOWED_USERS` get an answer; every action is confirmed
+  (LIVE twice); it may send `set_algo`, `set_pair`, `flatten_pair` and
+  `kill` and nothing else — it never opens a position.
 
 ## Conventions that are easy to lose in a refactor
 
+- `positions()` and `pending_orders()` return **None for "unknown"**
+  (TT could not be read), which is NOT "flat" / "no orders". Code that
+  treats None as empty will sweep a live account clean in its own
+  report while the money sits at the broker.
 - **Unmeasured is not zero.** Return None and render "—".
-- A refusal or a missing price is said in **IBKR's own words**
-  (`354 Requested market data is not subscribed`), never "check the
-  log". Feed states: LIVE, EMPTY, REFUSED, NO_SUCH_CONTRACT,
-  NO_SESSION; an unchanged price on a live connection reads "LIVE ·
-  unchanged Ns", never a red STALE.
+- A refusal or a missing price is said in **TT's own words** (as the
+  bridge passes them), never "check the log". Feed states: LIVE, EMPTY,
+  REFUSED, NO_SUCH_CONTRACT, NO_SESSION, ASKING.
+- The journal is what TT says happened (`TTBroker.order_log`), in W3's
+  row shape, stamped on the broker's (exchange) clock;
+  `tests/test_tt_journal.py` pins the shape to the conftest double.
 - **The figures a decision was made on are recorded at the time** (z,
   prices, filters at the signal), not read off the window later.
 - **The backtest is a SIGNAL replay and says so.** Costs are the
@@ -86,10 +108,12 @@ lists the files that are still W3's and how to carry a fix across.
 - Hours are on the exchange's clock (US Central). A pair is quoted only
   while BOTH legs trade; candles do not bridge the daily break.
 - Browser tests wait for `domcontentloaded`, never `networkidle` (the
-  page polls). Run them with `PLAYWRIGHT_BROWSERS_PATH` pointing at an
-  installed Chromium.
+  page polls). They need Python Playwright and a Chromium
+  (`PLAYWRIGHT_BROWSERS_PATH`).
 - Windows is where it runs: UTF-8 end to end, logging on stdout,
-  `atomicfile` for reads and writes, web port 8010.
-- The user runs IB Gateway on Windows; this repository's sessions run on
-  Linux against `tests/fake_ib.py`. Never claim something works against
-  real IBKR until the user has seen it work.
+  `atomicfile` for reads and writes, web port 8030, bridge port 8040.
+- The user runs TT and the bridge on Windows; this repository's
+  sessions run on Linux against `tttrader/tt_sim.py` and
+  `tests/fake_ttbridge.py`. The bridge's C# is a draft with `[confirm]`
+  markers against the TT .NET SDK. Never claim something works against
+  real TT until the user has seen it work.
