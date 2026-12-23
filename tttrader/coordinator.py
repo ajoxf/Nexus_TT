@@ -376,8 +376,8 @@ class Coordinator:
         return swept
 
     def algos_on_at_start(self):
-        """ALGO_ON_AT_START (default OFF, as W3 and Mirror-MT5): when set,
-        every enabled pair's Algo starts in SIGNALS, so the Algo window
+        """ALGO_ON_AT_START (default ON, as NEXUS IB; W3 and Mirror-MT5
+        start OFF): when set, every enabled pair's Algo starts in SIGNALS, so the Algo window
         and its chart read from the first poll. Never LIVE: LIVE is OFF
         after every restart and confirmed each time it is switched on."""
         if not self.config.get('ALGO_ON_AT_START', False):

@@ -63,7 +63,9 @@ This checks the desk itself.
       `A simulator  B simulator`. Signals sends nothing.
 - [ ] Set the Algo to **LIVE**. It asks you to confirm. While it is LIVE,
       the ladder refuses new manual orders, but closes still work.
-- [ ] Restart the desk. Every Algo is back to **OFF**.
+- [ ] Restart the desk. No ladder is **LIVE**: each comes back in
+      **Signals**, as in NEXUS IB (`ALGO_ON_AT_START`), and LIVE has to be
+      switched on and confirmed again.
 - [ ] **Reconciler** tab: nothing unexplained.
 - [ ] **KILL ALL** (bottom right) cancels every working order and, once
       you confirm, closes every position.

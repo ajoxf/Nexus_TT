@@ -4188,7 +4188,7 @@ function warmupHtml(warmup) {
                                 extra || {});
     if (live && !payload.confirmed) {
       ask('Algo LIVE on ' + key + '?',
-          'The Algo will send REAL orders to both accounts on this ladder: '
+          'The Algo will send REAL orders to TT, both legs, on this ladder: '
           + 'MARKET in when the spread stretches past its band, out at the '
           + 'take-profit or the stop loss. Manual orders on this ladder are '
           + 'OFF while it runs; CLOSE ALL and the positions list still close.',

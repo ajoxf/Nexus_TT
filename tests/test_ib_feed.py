@@ -4,6 +4,7 @@
 read-only connection, IBKR's words for each code, reconnect, contract
 months and paced history - each with a control."""
 
+import datetime
 import time
 
 import pytest
@@ -428,7 +429,10 @@ def test_all_months_lists_expired_contracts_and_a_control_does_not(gateway,
     assert why is None
     assert [r['local_symbol'] for r in rows] == ['CLF5', 'CLF7']
     # CONTROL: the picker's own list never offers an expired month.
-    live, _ = feed.contract_months('CL', 'NYMEX')
+    # "Today" is pinned: CLF7 itself last trades on 18 Dec 2026, and an
+    # unpinned date made this test fail from that day on.
+    live, _ = feed.contract_months('CL', 'NYMEX',
+                                   today=datetime.date(2026, 12, 1))
     assert [r['local_symbol'] for r in live] == ['CLF7']
 
 
