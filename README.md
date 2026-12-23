@@ -24,6 +24,10 @@ place of NEXUS IB's recording:
 
 ## Running it (Windows)
 
+Not technical? Follow **`SETUP-FOR-TRADERS.md`**: every step, in plain
+words. To check it works, see **`TESTING.md`**.
+
+
 1. Install **Python 3.11, 64-bit** from python.org ("Add python.exe to
    PATH" ticked).
 2. Put this folder somewhere of its own, e.g. `C:\Users\Administrator\Nexus-TT`.
