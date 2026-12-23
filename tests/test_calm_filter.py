@@ -10,9 +10,9 @@ bars of both legs; unmeasured blocks, as every filter does.
 
 import math
 
-from ibtrader import algo, backtest
-from ibtrader.algodesk import CALM_BAR_MIN, calm_move, judge_filters
-from ibtrader.coordinator import Coordinator
+from tttrader import algo, backtest
+from tttrader.algodesk import CALM_BAR_MIN, calm_move, judge_filters
+from tttrader.coordinator import Coordinator
 
 HOUR = 3600.0
 

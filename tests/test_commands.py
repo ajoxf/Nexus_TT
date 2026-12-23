@@ -4,9 +4,9 @@ coordinator, and never replayed.
 
 import pytest
 
-from ibtrader.commands import CommandLog, CommandRunner
-from ibtrader.coordinator import Coordinator
-from ibtrader.models import OrderType, SpreadSide
+from tttrader.commands import CommandLog, CommandRunner
+from tttrader.coordinator import Coordinator
+from tttrader.models import OrderType, SpreadSide
 
 
 @pytest.fixture

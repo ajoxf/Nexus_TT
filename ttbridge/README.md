@@ -1,56 +1,53 @@
-# Nexus TT bridge — TT's prices for Nexus (DRAFT, Stage 1)
+# Nexus TT bridge — TT's prices and orders for NEXUS TT (DRAFT)
 
 **Status: written, not yet built or run.** It was written against TT's
-documented .NET SDK on a Linux machine with no TT access. Expect a round
-of compile fixes on the trading PC. Nexus does not depend on it: with
-`TT_PRICES` = `OFF` (the default) nothing changes.
+documented .NET SDK on a Linux machine with no TT access. Lines marked
+`[confirm]` name an SDK member to check against the SDK on the trading
+PC. Expect a round of compile fixes there, and run it on **ProdSim**
+(TT's simulator) before **ProdLive**.
 
 ## What it is
 
-A small Windows program that logs in to TT with your TT .NET SDK app
-key and passes **prices only** to Nexus over `127.0.0.1:8020`.
+A small Windows program that logs in to TT with your TT .NET SDK app key
+and serves NEXUS TT over `127.0.0.1:8040`: prices, contracts, and the
+one TT account's orders, positions and fills.
 
-- No order path. It uses no order, trade or fill class of the SDK.
-  `tests/test_no_order_path.py` fails the Nexus build if one appears
-  in this folder.
-- One Nexus engine at a time, local machine only.
-- Your app key stays in Nexus's `.env` (`TT_APP_KEY`). It is never
-  printed or logged. Never paste it into chat.
-
-## Stage 1: COMPARE
-
-In Settings set `TT_PRICES` to `COMPARE`. Each leg in the Algo window
-then shows a second line under IBKR's price:
-
-- `TT CL Feb27 · 85.76 / 85.79 · same as IBKR` (green)
-- `TT vs IBKR: bid +0.01` (amber: the books differ)
-- `TT CL Dec39 · NO_SUCH_CONTRACT — <TT's words>` (red)
-
-Signals and recordings still read IBKR. Stage 1 checks two things
-before TT is trusted for anything:
-
-1. that every contract is matched to the right TT instrument;
-2. that the prices agree.
+- **Orders go through `Orders.cs` alone** — the only file here that uses
+  TT's order classes (`TradeSubscription`, `OrderProfile`, ...).
+  `tests/test_one_order_path.py` fails the NEXUS TT build if one appears
+  anywhere else. On the Python side, `tttrader/tt_broker.py` is the only
+  module that sends an order, and it does so only through this bridge.
+- Local machine only. More than one client may connect (the engine, and
+  the web page's own short questions for the picker and Test); orders
+  come from the engine.
+- **Your app key stays in NEXUS TT's `.env`** (`TT_APP_KEY`), read here
+  and nowhere else. It is never printed, logged or sent to the desk.
+  Never paste it into a chat.
 
 ## Before you build: from Orient
 
-- The **"Can create TT .NET SDK Client Side key"** permission on your
-  TT user.
-- Ideally a separate TT user that is **market data only** (no
-  trading), used by the bridge.
-- Confirmation of any **non-display** market-data fees for CME / ICE.
+- The **"Can create TT .NET SDK Client Side key"** permission on your TT
+  user, and **trading allowed** for that key on the account NEXUS TT
+  trades.
+- Your TT **account** name, as TT shows it.
+- Confirmation of any **non-display** market-data fees for CME.
 
-Create the key in TT Setup → App Keys. Put it in Nexus's `.env` as:
+Create the key in **TT Setup → App Keys**. Put it in NEXUS TT's `.env`:
 
 ```
 TT_APP_KEY=key:secret
-TT_ENVIRONMENT=ProdLive
+TT_ENVIRONMENT=ProdSim
+TT_ACCOUNT=<your TT account>
 ```
+
+`TT_ENVIRONMENT` is `ProdSim`, `UatCert` or `ProdLive` (real orders). The
+Exchanges page writes `TT_ENVIRONMENT`, `TT_ACCOUNT`, `TT_BRIDGE_HOST`
+and `TT_BRIDGE_PORT`; the key you add by hand.
 
 ## Build and run (trading PC)
 
-You need the .NET 8 SDK. `NexusTTBridge.csproj` pulls `TT.NET.SDK`
-from NuGet.
+You need the .NET 8 SDK. `NexusTTBridge.csproj` pulls `TT.NET.SDK` from
+NuGet.
 
 ```bash
 cd ttbridge
@@ -61,14 +58,33 @@ dotnet build -c Release
 ```
 
 ```bash
-dotnet run -c Release -- ..\.env 8020
+dotnet run -c Release -- ..\.env 8040
 ```
 
-Expect to see `[ttbridge] TT environment ProdLive, listening on
-127.0.0.1:8020`. Then start Nexus with `TT_PRICES` = `COMPARE`.
+Expect to see `[ttbridge] TT environment ProdSim, listening on
+127.0.0.1:8040`. Then start NEXUS TT and press **Test** on the Exchanges
+page's TT row.
 
-## Protocol (version 1)
+## Protocol (version 2)
 
-One JSON object per line. The full protocol is written out in
-`ibtrader/ttprices.py`. `tests/fake_ttbridge.py` speaks it for the
-Linux tests.
+One JSON object per line, both ways.
+
+- A request: `{"id": n, "op": "...", "args": {...}}`, answered by
+  `{"type": "reply", "id": n, "ok": true, "result": ...}` or
+  `{"type": "reply", "id": n, "ok": false, "error": "<TT's words>"}`.
+- Pushed without asking: `hello` (protocol version, environment,
+  account), `status` (UP / DOWN, with TT's words), `price` (bid / ask /
+  sizes for a subscribed instrument, or an `error` for one TT refuses).
+- Prices and contracts: `subscribe`, `unsubscribe`, `instrument`,
+  `find`, `months`, `history`, `rates`.
+- The account: `account`, `positions`, `fills`.
+- Orders: `order.submit`, `order.status`, `order.working`,
+  `order.cancel`, `order.modify`.
+
+Anything the bridge cannot read is answered `ok: false` with the reason —
+never as an empty or flat answer. `history` and `rates` answer "TT: no
+price history through the .NET SDK" for now.
+
+`tttrader/tt_bridge.py` is the client; `tests/fake_ttbridge.py` speaks
+the same protocol over a real socket for the Linux tests, answering from
+`tttrader/tt_sim.py`.

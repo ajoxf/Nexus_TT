@@ -15,9 +15,9 @@ Algo's rules, and the copy did not match:
 5. it had no day's limit, no cooldown and no confirmation.
 
 Every test here drives REAL PRICES through the real engine and reads
-what the journal wrote. The decisive one runs the Algo in SIGNALS, the
-trader recording its entry and the Algo recording its exit, and asks
-the journal for exactly the trades the desk recorded.
+what the journal wrote. The decisive one runs the Algo LIVE, with real
+fills on the test brokers, and asks the journal for exactly the trades
+the desk took.
 
 The prices are set by where they put the SELL side's executable spread
 against the band: `ARM` stretches it past the entry z, `WINDOW` brings
@@ -29,9 +29,9 @@ import sqlite3
 
 import pytest
 
-from ibtrader import algo as algo_module, shadow as shadow_module
-from ibtrader.coordinator import Coordinator
-from ibtrader.database import Store
+from tttrader import algo as algo_module, shadow as shadow_module
+from tttrader.coordinator import Coordinator
+from tttrader.database import Store
 
 from test_algo_desk import QUIET, Clock, block, give_history
 
@@ -68,7 +68,11 @@ class Desk:
         assert on['ok'], on
         self.co.poll_once()
         self.mean = block(self.co, pair)['mean']
-        if algo == 'OFF':
+        if algo == 'LIVE':
+            on = self.co.set_algo(pair.key, 'ALGO', mode='LIVE',
+                                  confirmed=True)
+            assert on['ok'], on
+        elif algo == 'OFF':
             assert self.co.set_algo(pair.key, 'NONE')['ok']
             self.co._bands.clear()
         md = self.co.market[pair.key]
@@ -226,7 +230,7 @@ def test_a_stale_feed_is_not_traded(config, pair, legs, tmp_path,
     traded straight through it."""
     desk = Desk(config, pair, legs, tmp_path, edge_on=False, **REENTRY)
     desk.push(HOME, ARM)
-    import ibtrader.coordinator as coordinator_module
+    import tttrader.coordinator as coordinator_module
     monkeypatch.setattr(coordinator_module, 'stale_quote',
                         lambda md, age: 'leg B (GC1226): 15.2s old')
     [body] = desk.push(WINDOW)
@@ -242,7 +246,7 @@ def test_CONTROL_and_when_the_feed_comes_back_the_entry_counts(
     the entry that follows is what the Algo did."""
     desk = Desk(config, pair, legs, tmp_path, edge_on=False, **REENTRY)
     desk.push(HOME, ARM)
-    import ibtrader.coordinator as coordinator_module
+    import tttrader.coordinator as coordinator_module
     real = coordinator_module.stale_quote
     monkeypatch.setattr(coordinator_module, 'stale_quote',
                         lambda md, age: 'leg B (GC1226): 15.2s old')
@@ -368,32 +372,23 @@ def test_CONTROL_with_the_algo_OFF_and_nothing_refusing_it_enters(
     assert legs['acct_a'].broker.sent == [] == legs['acct_b'].broker.sent
 
 
-# -- THE DECISIVE ONE: recorded, trade for trade ------------------------------
+# -- THE DECISIVE ONE: LIVE, trade for trade ----------------------------------
 
-def test_with_the_algo_signals_recorded_the_journal_is_the_trades_taken(
+def test_with_the_algo_LIVE_the_journal_is_the_trades_it_took(
         config, pair, legs, tmp_path):
-    """The real Algo signalling, the trader recording its entry ("Record
-    it") and the Algo recording its exit - and the journal must hold
-    exactly the trades the desk recorded: the same side, the same entry
-    and exit, the same exit in the same words. And the stretch the desk
-    did NOT signal must say why, in the Algo's words."""
-    desk = Desk(config, pair, legs, tmp_path, edge_on=False,
+    """Real fills on the test brokers, the real Algo trading - and the
+    journal must hold exactly the trades the desk took: the same side,
+    the same entry and exit, the same exit in the same words. And the
+    stretch the desk did NOT take must say why, in the Algo's words."""
+    desk = Desk(config, pair, legs, tmp_path, algo='LIVE', edge_on=False,
                 cooldown_min=5, **REENTRY)
-    desk.push(HOME, ARM, WINDOW)                 # the ENTRY signal
-    alert = block(desk.co, pair)['signal_alert']
-    assert alert['kind'] == 'ENTRY' and alert['recorded'] is None
-    recorded = desk.co.record_signal(pair.key, alert['id'])
-    assert recorded['ok'], recorded
-    desk.push(BACK)                              # out: the exit records
+    desk.push(HOME, ARM, WINDOW, BACK)           # a trade, in and out
     desk.push(HOME, ARM, WINDOW, HOME)           # inside the cooldown
-    assert legs['acct_a'].broker.sent == [] == legs['acct_b'].broker.sent
     real = [p for p in desk.store.positions_between(pair_key=pair.key)
             if p['source'] == 'ALGO']
     journal = desk.entered()
     assert len(real) == len(journal) == 1
     [taken], [row] = real, journal
-    assert taken['position_id'] == recorded['position_id']
-    assert taken['exit_spread'] is not None        # closed by the Algo
     assert row['side'] == taken['side']
     assert row['entry'] == pytest.approx(taken['entry_spread'], abs=1e-9)
     assert row['exit_spread'] == pytest.approx(taken['exit_spread'],
@@ -549,8 +544,8 @@ def test_a_row_names_each_legs_account_and_broker(config, pair, legs,
     assert (row['leg_a_account'], row['leg_b_account']) == \
         (pair.account_a, pair.account_b)
     # The terminal's own word for its broker, read live.
-    assert row['leg_a_broker'] == 'IBKR FAKE'
-    assert row['leg_b_broker'] == 'IBKR FAKE'
+    assert row['leg_a_broker'] == 'FakeServer'
+    assert row['leg_b_broker'] == 'FakeServer'
 
 
 def test_a_row_carries_the_edge_reading_it_was_recorded_at(

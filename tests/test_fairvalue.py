@@ -2,7 +2,7 @@
 
 The fair spread is a number beside the market, not a signal. W3's
 "two accounts secretly one terminal" check is gone: this desk sends no
-order to any account, so legs sharing one IBKR connection is ordinary
+order to any account, so legs sharing one TT connection is ordinary
 and both arrangements must record a click.
 """
 
@@ -10,7 +10,7 @@ from datetime import date, datetime
 
 import pytest
 
-from ibtrader import fairvalue
+from tttrader import fairvalue
 
 
 def test_fair_value_is_the_carry_to_expiry():
@@ -76,7 +76,7 @@ def test_the_days_are_counted_on_the_brokers_calendar(config, pair, legs):
     """A contract expires on the broker's day, not on this machine's,
     and on a box hours away those are different dates for part of every
     day. The coordinator passes the broker's clock in."""
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     pair.expiry = '2026-09-26'
     coordinator = Coordinator(config, legs)
     coordinator.session_clock.now = lambda: datetime(2026, 9, 25, 23, 0)
@@ -95,9 +95,9 @@ def test_the_days_are_counted_on_the_brokers_calendar(config, pair, legs):
 
 def test_two_separate_accounts_trade_normally(config, pair, legs):
     """Two legs on two connections record a click like any other."""
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     coordinator = Coordinator(config, legs)
-    from ibtrader.models import SpreadSide
+    from tttrader.models import SpreadSide
     coordinator.poll_once()
 
     answer = coordinator.click(pair.key, SpreadSide.BUY,
@@ -115,8 +115,8 @@ def test_one_account_trading_both_legs_is_ordinary_and_allowed(config, pair,
     a hedging account holds both sides at once. Configured deliberately
     — both legs pointed at the same account — it trades like any other
     pair."""
-    from ibtrader.coordinator import Coordinator
-    from ibtrader.models import SpreadSide
+    from tttrader.coordinator import Coordinator
+    from tttrader.models import SpreadSide
     from tests.conftest import FakeSymbol       # noqa: F401  (path shim)
 
     broker = legs['acct_a'].broker

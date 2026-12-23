@@ -1,22 +1,27 @@
-// The Nexus TT bridge - TT's PRICES to Nexus, over 127.0.0.1. READ ONLY.
+// The Nexus TT bridge - TT for Nexus, over 127.0.0.1: prices, instruments,
+// and (in Orders.cs, and only there) orders, positions and fills.
 //
 // DRAFT. Written against TT's documented .NET SDK (TTAPI, InstrumentLookup,
-// PriceSubscription) and NOT YET BUILT OR RUN: it needs Windows, the TT .NET
-// SDK, a TT login and an app key, none of which exist where it was written.
-// Build and check it on the trading PC; expect a round of adjustments.
+// InstrumentCatalog, PriceSubscription) and NOT YET BUILT OR RUN: it needs
+// Windows, the TT .NET SDK, a TT login and an app key, none of which exist
+// where it was written. Every SDK call whose exact shape could not be checked
+// is marked [confirm]. Build and check it on the trading PC; expect a round
+// of adjustments.
 //
 // What it does, and all it does:
-//   * reads TT_APP_KEY and TT_ENVIRONMENT from Nexus's .env (never logged);
+//   * reads TT_APP_KEY, TT_ENVIRONMENT and TT_ACCOUNT from Nexus's .env
+//     (the key is never printed or logged);
 //   * logs in to TT with them;
-//   * listens on 127.0.0.1 only, for ONE Nexus engine;
-//   * on {"op":"subscribe"} looks the instrument up in TT and streams its
-//     best bid / ask; on {"op":"unsubscribe"} stops.
+//   * listens on 127.0.0.1 only; the Nexus engine and the Nexus web page
+//     each connect (the web page asks contract questions only);
+//   * answers protocol version 2 (written out in tttrader/tt_bridge.py):
+//     one JSON object a line, each request {"id", "op", "args"} answered by
+//     {"type":"reply","id","ok","result"|"error"}; prices pushed.
 //
-// It has NO ORDER PATH: no order, trade or fill class of the SDK is used,
-// and tests/test_no_order_path.py fails the Nexus build if one appears in
-// this folder. Use it with a TT user Orient has set to market data only.
+// It decides nothing. Nexus's tttrader/tt_broker.py decides every order;
+// Orders.cs passes it to TT and passes TT's answer back, in TT's words.
 //
-//   NexusTTBridge.exe [path to Nexus .env] [port, default 8020]
+//   NexusTTBridge.exe [path to Nexus .env] [port, default 8040]
 
 using System;
 using System.Collections.Concurrent;
@@ -37,10 +42,13 @@ namespace NexusTTBridge
         private static int Main(string[] args)
         {
             string envPath = args.Length > 0 ? args[0] : Path.Combine("..", ".env");
-            int port = args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 8020;
             Dictionary<string, string> env = DotEnv.Read(envPath);
+            int port = args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture)
+                : env.TryGetValue("TT_BRIDGE_PORT", out var p) && p != "" ? int.Parse(p, CultureInfo.InvariantCulture)
+                : 8040;
             string key = env.TryGetValue("TT_APP_KEY", out var k) ? k : "";
-            string environment = env.TryGetValue("TT_ENVIRONMENT", out var e) && e != "" ? e : "ProdLive";
+            string environment = env.TryGetValue("TT_ENVIRONMENT", out var e) && e != "" ? e : "ProdSim";
+            string account = env.TryGetValue("TT_ACCOUNT", out var a) ? a : "";
             if (key == "")
             {
                 Console.WriteLine($"[ttbridge] no TT_APP_KEY in {Path.GetFullPath(envPath)} - "
@@ -50,42 +58,55 @@ namespace NexusTTBridge
             Console.WriteLine($"[ttbridge] TT environment {environment}, listening on 127.0.0.1:{port}");
             using (WorkerDispatcher dispatcher = Dispatcher.AttachWorkerDispatcher())
             {
-                var bridge = new Bridge(dispatcher, port);
-                dispatcher.DispatchAction(() => bridge.Start(key, environment));
+                var bridge = new Bridge(dispatcher, port, environment, account);
+                dispatcher.DispatchAction(() => bridge.Start(key));
                 dispatcher.Run();
             }
             return 0;
         }
     }
 
-    /// <summary>One Nexus client, TT's prices, nothing else.</summary>
+    /// <summary>One connected Nexus process.</summary>
+    internal sealed class Client
+    {
+        public StreamWriter Writer;
+        public readonly object Lock = new object();
+        public readonly HashSet<string> Subscribed = new HashSet<string>();
+    }
+
+    /// <summary>TT on one side, the Nexus processes on the other.</summary>
     internal sealed class Bridge
     {
-        private const int ProtocolVersion = 1;
+        private const int ProtocolVersion = 2;
         private readonly WorkerDispatcher _dispatcher;
         private readonly int _port;
+        private readonly string _environment;
+        private readonly string _accountName;
         private TTAPI _api;
         private bool _ready;
-        private string _environment;
-        private StreamWriter _client;
-        private readonly object _send = new object();
-        private readonly Dictionary<string, InstrumentLookup> _lookups = new Dictionary<string, InstrumentLookup>();
+        private Orders _orders;
+        private readonly List<Client> _clients = new List<Client>();
+        private readonly Dictionary<string, Instrument> _instruments = new Dictionary<string, Instrument>();
         private readonly Dictionary<string, PriceSubscription> _prices = new Dictionary<string, PriceSubscription>();
-        private readonly ConcurrentQueue<string> _pending = new ConcurrentQueue<string>();
+        private readonly ConcurrentQueue<Action> _pending = new ConcurrentQueue<Action>();
 
-        public Bridge(WorkerDispatcher dispatcher, int port)
+        public Bridge(WorkerDispatcher dispatcher, int port, string environment, string accountName)
         {
             _dispatcher = dispatcher;
             _port = port;
+            _environment = environment;
+            _accountName = accountName;
         }
 
         // -- TT ----------------------------------------------------------
 
-        public void Start(string appKey, string environment)
+        public void Start(string appKey)
         {
-            _environment = environment;
-            ServiceEnvironment where = environment == "ProdSim"
-                ? ServiceEnvironment.ProdSim : ServiceEnvironment.ProdLive;
+            // [confirm] the ServiceEnvironment names TT publishes for UAT.
+            ServiceEnvironment where =
+                _environment == "ProdLive" ? ServiceEnvironment.ProdLive
+                : _environment == "UatCert" ? ServiceEnvironment.UatCert
+                : ServiceEnvironment.ProdSim;
             var options = new TTAPIOptions(where, appKey, 5000);
             TTAPI.CreateTTAPI(Dispatcher.Current, options, new ApiInitializeHandler(OnApiCreated));
             new Thread(Listen) { IsBackground = true, Name = "nexus-listener" }.Start();
@@ -106,61 +127,109 @@ namespace NexusTTBridge
         private void OnStatus(object sender, TTAPIStatusUpdateEventArgs e)
         {
             _ready = e.IsReady;
+            if (e.IsReady && _orders == null)
+            {
+                _orders = new Orders(_api, _dispatcher, _accountName, Find);
+                string why = _orders.Start();
+                if (why != null)
+                {
+                    _ready = false;
+                    Status(false, why);
+                    return;
+                }
+            }
             Status(e.IsReady, e.IsReady ? "TT is up" : "TT: " + e.StatusMessage);
             if (e.IsReady)
             {
-                while (_pending.TryDequeue(out var line)) Handle(line);
+                while (_pending.TryDequeue(out var action)) action();
             }
         }
 
-        private void Subscribe(string key, string market, string product, string alias)
+        /// <summary>A TT instrument by its id - the key Nexus saves.</summary>
+        private void Find(string key, Action<Instrument, string> then)
         {
-            Unsubscribe(key);
-            if (!Enum.TryParse(market, out MarketId marketId))
+            if (_instruments.TryGetValue(key, out var known))
             {
-                Instrument(key, false, "TT has no market " + market);
+                then(known, null);
                 return;
             }
-            var lookup = new InstrumentLookup(Dispatcher.Current, marketId, ProductType.Future, product, alias);
-            lookup.OnData += (sender, e) => OnLookup(key, e);
-            _lookups[key] = lookup;
+            if (!ulong.TryParse(key, out ulong id))
+            {
+                then(null, "not a TT instrument id: " + key);
+                return;
+            }
+            // [confirm] InstrumentLookup by instrument id.
+            var lookup = new InstrumentLookup(Dispatcher.Current, id);
+            lookup.OnData += (sender, e) =>
+            {
+                if (e.Event == ProductDataEvent.Found)
+                {
+                    _instruments[key] = e.InstrumentLookup.Instrument;
+                    then(e.InstrumentLookup.Instrument, null);
+                }
+                else
+                {
+                    then(null, $"TT: {e.Event} {e.Message}".Trim());
+                }
+                lookup.Dispose();
+            };
             lookup.GetAsync();
         }
 
-        private void OnLookup(string key, InstrumentLookupEventArgs e)
+        private static Dictionary<string, object> Describe(Instrument instrument)
         {
-            if (e.Event != ProductDataEvent.Found)
+            InstrumentDetails d = instrument.InstrumentDetails;
+            // [confirm] the field names: Alias, ProductSymbol, Market, the
+            // expiry, the session hours. Hours Nexus reads in the exchange's
+            // own words ("YYYYMMDD:HHMM-YYYYMMDD:HHMM;..."); without them
+            // the desk uses the CME Globex week.
+            return new Dictionary<string, object>
             {
-                Instrument(key, false, $"TT: {e.Event} {e.Message}".Trim());
-                return;
-            }
-            Instrument instrument = e.InstrumentLookup.Instrument;
-            InstrumentDetails details = instrument.InstrumentDetails;
-            Send(new Dictionary<string, object>
-            {
-                ["type"] = "instrument", ["key"] = key, ["found"] = true,
+                ["con_id"] = instrument.InstrumentDetails.Id.ToString(CultureInfo.InvariantCulture),
+                ["symbol"] = instrument.Product.Name,
+                ["local_symbol"] = d.Alias,
+                ["trading_class"] = instrument.Product.Name,
+                ["exchange"] = instrument.Product.Market.Name,
+                ["currency"] = d.Currency.ToString(),
+                ["multiplier"] = d.PointValue,
+                ["price_magnifier"] = 1,
+                ["min_tick"] = d.TickSize,
+                ["contract_month"] = d.ExpirationDate.ToString("yyyyMM", CultureInfo.InvariantCulture),
+                ["last_trade_date"] = d.ExpirationDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
+                ["time_zone"] = "US/Central",
                 ["name"] = instrument.Name,
-                ["tick_size"] = details.TickSize,
-                ["point_value"] = details.PointValue,
-                ["currency"] = details.Currency.ToString(),
-            });
-            var prices = new PriceSubscription(instrument, Dispatcher.Current)
-            {
-                Settings = new PriceSubscriptionSettings(PriceSubscriptionType.InsideMarket)
             };
-            prices.FieldsUpdated += (sender, f) => OnPrices(key, f);
-            _prices[key] = prices;
-            prices.Start();
+        }
+
+        private void Subscribe(string key)
+        {
+            if (_prices.ContainsKey(key)) return;
+            Find(key, (instrument, why) =>
+            {
+                if (instrument == null)
+                {
+                    Push(key, new Dictionary<string, object> { ["type"] = "price", ["key"] = key, ["error"] = why });
+                    return;
+                }
+                var prices = new PriceSubscription(instrument, Dispatcher.Current)
+                {
+                    Settings = new PriceSubscriptionSettings(PriceSubscriptionType.InsideMarket)
+                };
+                prices.FieldsUpdated += (sender, f) => OnPrices(key, f);
+                _prices[key] = prices;
+                prices.Start();
+            });
         }
 
         private void OnPrices(string key, FieldsUpdatedEventArgs e)
         {
             if (e.Error != null)
             {
-                Instrument(key, false, "TT: " + e.Error.Message);
+                // TT's own words: a market-data permission, most often.
+                Push(key, new Dictionary<string, object> { ["type"] = "price", ["key"] = key, ["error"] = "TT: " + e.Error.Message });
                 return;
             }
-            Send(new Dictionary<string, object>
+            Push(key, new Dictionary<string, object>
             {
                 ["type"] = "price", ["key"] = key,
                 ["bid"] = Value(e.Fields.GetBestBidPriceField().Value),
@@ -174,18 +243,37 @@ namespace NexusTTBridge
 
         private static object Quantity(Quantity q) => q.IsValid ? (object)q.ToDouble() : null;
 
-        private void Unsubscribe(string key)
+        private void Months(Client client, long id, JsonElement args)
         {
-            if (_prices.TryGetValue(key, out var prices))
+            // The catalogue's exchange is mapped to TT's market by Nexus
+            // (tttrader/ttmatch.py) and sent as "market" / "product".
+            string market = Text(args, "market");
+            string product = Text(args, "product");
+            if (!Enum.TryParse(market, out MarketId marketId))
             {
-                prices.Dispose();
-                _prices.Remove(key);
+                Reply(client, id, false, "TT has no market " + market);
+                return;
             }
-            if (_lookups.TryGetValue(key, out var lookup))
+            // [confirm] InstrumentCatalog: every listed instrument of a product.
+            var catalog = new InstrumentCatalog(marketId, ProductType.Future, product, Dispatcher.Current);
+            catalog.OnData += (sender, e) =>
             {
-                lookup.Dispose();
-                _lookups.Remove(key);
-            }
+                if (e.Event != ProductDataEvent.Found)
+                {
+                    Reply(client, id, false, $"TT: {e.Event} {e.Message}".Trim());
+                    catalog.Dispose();
+                    return;
+                }
+                var rows = new List<Dictionary<string, object>>();
+                foreach (Instrument instrument in catalog.InstrumentList)
+                {
+                    _instruments[instrument.InstrumentDetails.Id.ToString(CultureInfo.InvariantCulture)] = instrument;
+                    rows.Add(Describe(instrument));
+                }
+                Reply(client, id, true, rows);
+                catalog.Dispose();
+            };
+            catalog.GetAsync();
         }
 
         // -- Nexus -------------------------------------------------------
@@ -196,79 +284,138 @@ namespace NexusTTBridge
             listener.Start();
             while (true)
             {
-                TcpClient client = listener.AcceptTcpClient();
-                Console.WriteLine("[ttbridge] Nexus connected");
-                using (client)
-                using (var reader = new StreamReader(client.GetStream(), new UTF8Encoding(false)))
-                using (var writer = new StreamWriter(client.GetStream(), new UTF8Encoding(false)) { AutoFlush = true })
-                {
-                    lock (_send) _client = writer;
-                    Send(new Dictionary<string, object>
-                    {
-                        ["type"] = "hello", ["bridge"] = "nexus-ttbridge",
-                        ["version"] = ProtocolVersion, ["environment"] = _environment,
-                    });
-                    Status(_ready, _ready ? "TT is up" : "waiting for TT");
-                    try
-                    {
-                        string line;
-                        while ((line = reader.ReadLine()) != null)
-                        {
-                            string copy = line;
-                            _dispatcher.DispatchAction(() =>
-                            {
-                                if (_ready) Handle(copy); else _pending.Enqueue(copy);
-                            });
-                        }
-                    }
-                    catch (IOException) { }
-                    lock (_send) _client = null;
-                    Console.WriteLine("[ttbridge] Nexus disconnected");
-                    _dispatcher.DispatchAction(() =>
-                    {
-                        foreach (string key in new List<string>(_prices.Keys)) Unsubscribe(key);
-                        foreach (string key in new List<string>(_lookups.Keys)) Unsubscribe(key);
-                    });
-                }
+                TcpClient socket = listener.AcceptTcpClient();
+                new Thread(() => Serve(socket)) { IsBackground = true, Name = "nexus-client" }.Start();
             }
         }
 
-        private void Handle(string line)
+        private void Serve(TcpClient socket)
+        {
+            Console.WriteLine("[ttbridge] Nexus connected");
+            var client = new Client();
+            using (socket)
+            using (var reader = new StreamReader(socket.GetStream(), new UTF8Encoding(false)))
+            using (var writer = new StreamWriter(socket.GetStream(), new UTF8Encoding(false)) { AutoFlush = true })
+            {
+                client.Writer = writer;
+                lock (_clients) _clients.Add(client);
+                Send(client, new Dictionary<string, object>
+                {
+                    ["type"] = "hello", ["bridge"] = "nexus-ttbridge",
+                    ["version"] = ProtocolVersion, ["environment"] = _environment,
+                    ["account"] = _accountName,
+                });
+                Send(client, StatusMessage(_ready, _ready ? "TT is up" : "waiting for TT"));
+                try
+                {
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        string copy = line;
+                        _dispatcher.DispatchAction(() =>
+                        {
+                            if (_ready) Handle(client, copy);
+                            else _pending.Enqueue(() => Handle(client, copy));
+                        });
+                    }
+                }
+                catch (IOException) { }
+                lock (_clients) _clients.Remove(client);
+                client.Writer = null;
+                Console.WriteLine("[ttbridge] Nexus disconnected");
+            }
+        }
+
+        private void Handle(Client client, string line)
         {
             JsonElement message;
             try { message = JsonDocument.Parse(line).RootElement; }
             catch (JsonException) { return; }
+            long id = message.TryGetProperty("id", out var i) && i.ValueKind == JsonValueKind.Number ? i.GetInt64() : 0;
             string op = Text(message, "op");
-            string key = Text(message, "key");
-            if (key == "") return;
-            if (op == "subscribe")
-                Subscribe(key, Text(message, "market"), Text(message, "product"), Text(message, "alias"));
-            else if (op == "unsubscribe")
-                Unsubscribe(key);
+            JsonElement args = message.TryGetProperty("args", out var a) ? a : default;
+            string key = Text(args, "key");
+            switch (op)
+            {
+                case "subscribe":
+                    lock (client.Lock) client.Subscribed.Add(key);
+                    Subscribe(key);
+                    return;
+                case "unsubscribe":
+                    lock (client.Lock) client.Subscribed.Remove(key);
+                    return;
+                case "instrument":
+                    Find(key, (instrument, why) => Reply(client, id, true,
+                        instrument == null ? null : Describe(instrument)));
+                    return;
+                case "months":
+                    Months(client, id, args);
+                    return;
+                case "find":
+                    // [confirm] TT's instrument search; until then the picker
+                    // finds a product by the catalogue and reads its months.
+                    Reply(client, id, true, new List<object>());
+                    return;
+                case "history":
+                case "rates":
+                    // The TT .NET SDK gives no historical bars. [confirm] with
+                    // TT / Orient which history service the account can read;
+                    // until then the Algo warms up on live prices.
+                    Reply(client, id, false, "TT: no price history through the .NET SDK");
+                    return;
+                default:
+                    if (_orders == null)
+                    {
+                        Reply(client, id, false, "TT is not up yet");
+                        return;
+                    }
+                    _orders.Handle(op, args, (ok, result) => Reply(client, id, ok, result));
+                    return;
+            }
         }
 
-        private static string Text(JsonElement message, string name) =>
-            message.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "";
+        public static string Text(JsonElement message, string name) =>
+            message.ValueKind == JsonValueKind.Object && message.TryGetProperty(name, out var v)
+                ? (v.ValueKind == JsonValueKind.String ? v.GetString()
+                   : v.ValueKind == JsonValueKind.Number ? v.GetRawText() : "")
+                : "";
 
-        private void Instrument(string key, bool found, string error) =>
-            Send(new Dictionary<string, object>
+        private void Reply(Client client, long id, bool ok, object result)
+        {
+            var message = new Dictionary<string, object> { ["type"] = "reply", ["id"] = id, ["ok"] = ok };
+            if (ok) message["result"] = result; else message["error"] = result;
+            Send(client, message);
+        }
+
+        private static Dictionary<string, object> StatusMessage(bool up, string text) =>
+            new Dictionary<string, object> { ["type"] = "status", ["state"] = up ? "UP" : "DOWN", ["text"] = text };
+
+        private void Status(bool up, string text)
+        {
+            List<Client> all;
+            lock (_clients) all = new List<Client>(_clients);
+            foreach (Client client in all) Send(client, StatusMessage(up, text));
+        }
+
+        private void Push(string key, Dictionary<string, object> message)
+        {
+            List<Client> all;
+            lock (_clients) all = new List<Client>(_clients);
+            foreach (Client client in all)
             {
-                ["type"] = "instrument", ["key"] = key, ["found"] = found, ["error"] = error,
-            });
+                bool wants;
+                lock (client.Lock) wants = client.Subscribed.Contains(key);
+                if (wants) Send(client, message);
+            }
+        }
 
-        private void Status(bool up, string text) =>
-            Send(new Dictionary<string, object>
-            {
-                ["type"] = "status", ["state"] = up ? "UP" : "DOWN", ["text"] = text,
-            });
-
-        private void Send(Dictionary<string, object> message)
+        private static void Send(Client client, Dictionary<string, object> message)
         {
             string line = JsonSerializer.Serialize(message);
-            lock (_send)
+            lock (client.Lock)
             {
-                try { _client?.WriteLine(line); }
-                catch (IOException) { _client = null; }
+                try { client.Writer?.WriteLine(line); }
+                catch (IOException) { client.Writer = null; }
             }
         }
     }

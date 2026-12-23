@@ -1,18 +1,18 @@
-"""BACKTEST REPORT: the desk's own Algo, replayed over a window of IBKR
+"""BACKTEST REPORT: the desk's own Algo, replayed over a window of TT
 history, written up trade by trade with MAE and MFE.
 
     py -3.11 tools\\backtest_report.py --pair "HO CL" --from "2026-11-27 08:00" --to "2026-12-01 16:00"
 
-Run it on the PC where NEXUS IB is installed, with IB Gateway (or TWS)
+Run it on the PC where NEXUS TT is installed, with the TT bridge
 logged in - on this PC or another, as set on the Exchanges page. It reads
 config.json for the pair, its Algo settings, fees and margin, connects to
-IBKR READ-ONLY under its own client ID (the desk's + 7, so the running
+TT READ-ONLY under its own client ID (the desk's + 7, so the running
 desk is not disturbed), and replays the Algo exactly as the Algo
 window's backtest does:
 
 - the pair's own settings: entry z and ARMING (armed past the entry z,
   entered coming back inside it), every filter, the TP / SL;
-- IBKR's own candles at the Algo's timeframe (15 minutes);
+- TT's own candles at the Algo's timeframe (15 minutes);
 - the window in EXCHANGE time (US Central, the NYMEX clock); the day
   before it warms the band and the arming up, and only trades ENTERED
   inside it are counted;
@@ -43,9 +43,9 @@ except ImportError:
 
 from zoneinfo import ZoneInfo                         # noqa: E402
 
-from ibtrader.config import TraderConfig              # noqa: E402
-from ibtrader.coordinator import Coordinator          # noqa: E402
-from ibtrader.legs import LocalLeg                    # noqa: E402
+from tttrader.config import TraderConfig              # noqa: E402
+from tttrader.coordinator import Coordinator          # noqa: E402
+from tttrader.legs import LocalLeg                    # noqa: E402
 
 CT = ZoneInfo('America/Chicago')
 REASONS = {'STOP_LOSS': 'stop loss', 'PROFIT_TARGET': 'target',
@@ -87,10 +87,14 @@ def find_pair(config, wanted):
 
 def feed_for(account):
     if account.is_sim:
-        from ibtrader.simfeed import SimFeed
+        from tttrader.simfeed import SimFeed
         return SimFeed(account)
-    from ibtrader.ib_feed import IBFeed
-    return IBFeed(account, client_id_offset=7)
+    # Prices only: the bridge client is never wrapped in the broker, so
+    # this tool cannot send an order.
+    from tttrader.tt_bridge import BridgeClient
+    from tttrader.ib_history import with_ib_history
+    return with_ib_history(
+        BridgeClient(account, host=account.host, port=account.port))
 
 
 def connect(config, pair):
@@ -104,10 +108,10 @@ def connect(config, pair):
               f'{getattr(account, "host", "")}:{getattr(account, "port", "")}'
               f' (read-only)...')
         if not leg.connect():
-            sys.exit('IBKR did not answer: '
+            sys.exit('TT did not answer: '
                      f'{getattr(leg.broker, "last_error", None) or "no answer"}'
-                     ' - is IB Gateway running and logged in, and is this PC '
-                     'allowed in its API settings?')
+                     ' - is the Nexus TT bridge running, and logged in '
+                     'to TT?')
         legs[name] = leg
     return legs
 
@@ -200,7 +204,7 @@ def rows_for(trades):
 
 
 def leg_bars(coordinator, pair, start_epoch, tf_min):
-    """Each leg's own candle closes from IBKR over the replay, as the
+    """Each leg's own candle closes from TT over the replay, as the
     desk reads them (a quoted leg x its scale) - {time: close}."""
     days = max(1, int((time.time() - start_epoch) // 86400) + 2)
     count = int(days * 1440 / tf_min) + 50
@@ -306,7 +310,7 @@ def trader_report(config, pair, window, answer, margin, title_bits,
                   capital=None):
     """The desk's own Trader report page (the format the live record
     is reported in), over the backtest's trades, with a BACKTEST banner."""
-    from ibtrader import analysis, report as trade_report
+    from tttrader import analysis, report as trade_report
     trade_report.DISPLAY_ZONE = CT     # trades on the exchange's clock
     positions, events = as_positions(pair, answer, margin)
     if capital is None:
@@ -316,7 +320,7 @@ def trader_report(config, pair, window, answer, margin, title_bits,
     days = max(1.0, (window['to'] - window['from']) / 86400.0)
     page = trade_report.render(body, {pair.key: pair.name or pair.key},
                                days, pair.key, window['to'],
-                               desk_name='NEXUS IB - BACKTEST')
+                               desk_name='NEXUS TT - BACKTEST')
     banner = ('<div style="background:#fff4d6;border:1px solid #e0b84a;'
               'padding:8px 12px;margin:0 0 12px;font:13px system-ui">'
               '<b>BACKTEST - a signal replay, not a trading record.</b> ' +
@@ -349,7 +353,7 @@ pre {{ background: #f7f7f7; padding: 8px; }}
 </style></head><body>
 <h1>Backtest - {html.escape(pair.name or pair.key)}</h1>
 <p>Window <b>{ct(window['from'])} - {ct(window['to'])}</b>,
-{window['timeframe_min']}-minute IBKR candles. The pair's own Algo:
+{window['timeframe_min']}-minute TT candles. The pair's own Algo:
 arm at |z| &ge; {params['entry_z']} (entered coming back by
 {params['reentry_back']}), band {params['length']} candles,
 filters and TP / SL as saved. Nothing was sent.</p>
@@ -367,7 +371,7 @@ candle closes, in points and in dollars for the Algo's size.</p>
 
 def main():
     parser = argparse.ArgumentParser(
-        description='Replay a pair\'s Algo over a window of IBKR history, '
+        description='Replay a pair\'s Algo over a window of TT history, '
                     'with MAE / MFE per trade. Nothing is sent.')
     parser.add_argument('--pair', required=True,
                         help='the pair\'s name as on the desk, or its key')
@@ -405,7 +409,7 @@ def main():
                      'are both legs subscribed?')
         start = args.start.replace(' ', 'T')
         end = args.end.replace(' ', 'T') if args.end else None
-        from ibtrader import algo as algo_module
+        from tttrader import algo as algo_module
         saved_params = algo_module.clean_params(pair.algo_params)
         candles = None
         overrides = None
@@ -416,7 +420,7 @@ def main():
                          'time_stop_candles': candles}
         print(f'Replaying "{pair.name}" {start} -> {end or "now"} CT...')
         minutes = not args.candles
-        print('  on IBKR 1-minute closes (the band from 15-minute candles, '
+        print('  on TT 1-minute closes (the band from 15-minute candles, '
               'the Algo judged every minute, as live)...' if minutes else
               '  one look per candle, at its close...')
         with_stop = run(coordinator, pair, start, end, overrides, minutes)
@@ -444,7 +448,7 @@ def main():
     margin = (coordinator.margin_detail(pair) or {}).get('money')
     window = with_stop['window']
     bits = (f"{pair.name or pair.key} - window {ct(window['from'])} to "
-            f"{ct(window['to'])}, {window['timeframe_min']}-minute IBKR "
+            f"{ct(window['to'])}, {window['timeframe_min']}-minute TT "
             f"candles, the pair's Algo as saved"
             + (', judged on every 1-minute close' if minutes
                else ', one look per candle')

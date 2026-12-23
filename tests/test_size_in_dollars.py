@@ -5,9 +5,9 @@ import types
 
 import pytest
 
-from ibtrader import sizing
-from ibtrader.config import PairConfig, clean_usd
-from ibtrader.coordinator import Coordinator
+from tttrader import sizing
+from tttrader.config import PairConfig, clean_usd
+from tttrader.coordinator import Coordinator
 
 BETA = 0.028402
 BTC, ETH = 61600.0, 1743.0

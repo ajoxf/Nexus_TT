@@ -15,9 +15,9 @@ import types
 
 import pytest
 
-from ibtrader import takeprofit
-from ibtrader.coordinator import Coordinator
-from ibtrader.models import SpreadSide
+from tttrader import takeprofit
+from tttrader.coordinator import Coordinator
+from tttrader.models import SpreadSide
 
 
 class Maker:

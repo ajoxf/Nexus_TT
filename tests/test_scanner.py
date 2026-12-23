@@ -1,12 +1,12 @@
 """The spread scanner: hand-checked scores, the walk-forward replay, and
-the reading loop against a stub IBKR leg (each contract read once,
+the reading loop against a stub TT leg (each contract read once,
 today's unfinished bar left out, the lock held per request)."""
 
 import threading
 
 import pytest
 
-from ibtrader import catalogue, scanner
+from tttrader import catalogue, scanner
 
 DAY = scanner.DAY
 CAL = {'key': 'XX|XX|calendar', 'name': 'XX calendar', 'kind': 'calendar',
@@ -128,7 +128,7 @@ def test_a_leg_without_a_multiplier_says_which_leg():
     row = scanner.score(CAL, con(1, 'XXG7'), con(2, 'XXH7', multiplier=''),
                         _closes(a), _closes(b), fee=2.5)
     assert row['z'] is None
-    assert row['note'].startswith('leg B (XXH7): IBKR gave no multiplier')
+    assert row['note'].startswith('leg B (XXH7): TT gave no multiplier')
 
 
 def test_no_tick_size_leaves_the_round_trip_unpriced_and_no_candidate():
@@ -209,7 +209,7 @@ class StubBroker:
     def contract_months(self, symbol, exchange=None, trading_class=None):
         self.asked.append(('months', symbol))
         rows = self.products.get(symbol)
-        return (rows, None) if rows else ([], f'IBKR lists no future '
+        return (rows, None) if rows else ([], f'TT lists no future '
                                               f'{symbol}')
 
 
@@ -260,8 +260,8 @@ def test_the_scan_reads_each_contract_once_and_leaves_today_out():
     # The stub's last bar is today's: never counted.
     assert rows['CL|CL|calendar']['days'] == 159
     assert rows['CL|CL|calendar']['last'] == scanner._iso(20499)
-    # RB is not listed: IBKR's own words, the spread unscored.
-    assert rows['RB|RB|calendar']['note'] == 'RB: IBKR lists no future RB'
+    # RB is not listed: TT's own words, the spread unscored.
+    assert rows['RB|RB|calendar']['note'] == 'RB: TT lists no future RB'
     assert rows['RB|RB|calendar']['z'] is None
 
 
@@ -285,7 +285,7 @@ def test_the_lock_is_held_per_request_not_for_the_whole_scan():
     out = scanner.scan(leg, 20500 * DAY, fee=2.5, spreads=spreads,
                        lock=lock, gap_sec=1.0,
                        sleep=lambda s: free.append(not lock.locked()))
-    assert leg.held and all(leg.held)          # held while asking IBKR
+    assert leg.held and all(leg.held)          # held while asking TT
     assert free and all(free)                  # free while it waits
     assert out['ok'] is True
 
@@ -325,10 +325,12 @@ def test_only_stretched_candidates_not_in_the_scan_before_are_new():
 
 import json  # noqa: E402
 
-from ibtrader import config as cfg  # noqa: E402
-from ibtrader.coordinator import Coordinator  # noqa: E402
-from ibtrader.legs import LocalLeg  # noqa: E402
-from ibtrader.simfeed import SimFeed  # noqa: E402
+from tttrader import config as cfg  # noqa: E402
+from tttrader.coordinator import Coordinator  # noqa: E402
+from tttrader.legs import LocalLeg  # noqa: E402
+from tttrader.simfeed import SimFeed
+from tttrader.tt_broker import TTBroker
+from tttrader.tt_sim import SimTT  # noqa: E402
 
 
 class Clock:
@@ -348,8 +350,9 @@ def engine(tmp_path):
     config.settings.update(SCAN_DIR=str(tmp_path / 'scan'),
                            SCAN_GROUPS=['Grains'], SPREAD_DAY_SYNC=True,
                            SCAN_START_DELAY_SEC=300.0)
-    sim = SimFeed(config.accounts['sim'])
-    leg = LocalLeg(sim)
+    sim = SimTT(config.accounts['sim'])
+    leg = LocalLeg(TTBroker(config.accounts['sim'], sim,
+                            ledger_path=str(tmp_path)))
     assert leg.connect()
     clock = Clock(1_800_000_000.0)
 
@@ -392,7 +395,7 @@ def test_the_engine_scans_on_schedule_and_keeps_the_result(engine):
     asked = len(reads)
     clock.at += 3600
     assert coordinator.scan_due() is False and len(reads) == asked
-    # A restart shows the kept result and asks IBKR for nothing ...
+    # A restart shows the kept result and asks TT for nothing ...
     again = make()
     again.scan_due()
     clock.at += 600
@@ -403,7 +406,7 @@ def test_the_engine_scans_on_schedule_and_keeps_the_result(engine):
     assert again.scan_due() is True and len(reads) > asked
 
 
-def test_no_scan_while_IBKR_is_not_connected(engine):
+def test_no_scan_while_TT_is_not_connected(engine):
     make, config, sim, clock = engine
     config.settings['SCAN_EVERY_HOURS'] = 4
     coordinator = make()
@@ -428,7 +431,7 @@ def test_the_snapshot_carries_what_is_new(engine):
 
 
 def test_telegram_says_a_new_find_once():
-    from ibtrader import telegram as tg
+    from tttrader import telegram as tg
     clock = Clock(1_800_000_000.0)
     watch = tg.AlertWatch(clock=clock)
     found = scanner.fresh({'rows': [_hot('HO|RB|inter')]}, None)

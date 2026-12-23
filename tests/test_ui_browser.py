@@ -52,7 +52,7 @@ try:
 except ImportError as exc:                 # missing, or a blocked DLL
     pytest.skip(f'playwright unavailable: {exc}', allow_module_level=True)
 
-from ibtrader.webapp import create_app                        # noqa: E402
+from tttrader.webapp import create_app                        # noqa: E402
 
 
 #: How long a browser test waits for a publish to reach the screen.
@@ -205,13 +205,11 @@ def server(tmp_path_factory):
 
     app = create_app(paths['status'], paths['commands'], paths['results'],
                      paths['config'])
-    # IBKR, stood in for. The Exchanges page's Test opens a connection of
+    # TT, stood in for. The Exchanges page's Test opens a connection of
     # the web process's own; here that is `paths['feed']` (None: nothing
-    # answers, refused as a closed port is), and the search for the
-    # OTHER app's ports answers on `paths['answering']`. Nothing in this
-    # module ever reaches a real IB Gateway / TWS.
+    # answers, refused as a closed port is). Nothing in this module ever
+    # reaches a real TT bridge.
     paths['feed'] = None
-    paths['answering'] = ()
 
     def feed_factory(account):
         factory = paths['feed']
@@ -221,7 +219,6 @@ def server(tmp_path_factory):
                 f'({account.host!r}, {account.port})')
         return factory(account)
     app.config['FEED_FACTORY'] = feed_factory
-    app.config['IB_PROBE'] = lambda host, port: port in paths['answering']
     from werkzeug.serving import make_server
     httpd = make_server('127.0.0.1', 0, app, threaded=True)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -390,7 +387,7 @@ def page(server):
             # read the desk's own layout back, as the trader's would.
             "try { if (!sessionStorage.getItem('bare-desk')) {"
             " sessionStorage.setItem('bare-desk', '1');"
-            " localStorage.setItem('ibtrader.windows.v1',"
+            " localStorage.setItem('tttrader.windows.v1',"
             " JSON.stringify({_desk: 1})); } } catch (e) {}")
         page.goto(url)
         page.wait_for_selector('.ladder .grid tbody tr')
@@ -439,7 +436,7 @@ def test_a_first_load_opens_W3s_desk_beside_the_ladders(page):
     again = context.new_page()
     try:
         again.add_init_script(
-            "localStorage.setItem('ibtrader.windows.v1',"
+            "localStorage.setItem('tttrader.windows.v1',"
             " JSON.stringify({_desk: 1}))")
         again.route('**/api/layout', lambda route: route.fulfill(
             status=200, content_type='application/json', body='{}'))
@@ -1178,7 +1175,7 @@ def test_every_setting_shows_the_value_ACTUALLY_IN_FORCE(page):
         # because copying the desk default in would freeze it on Apply.
         assert page.input_value('.ladder .ls-comm-a') == ''
         assert page.get_attribute('.ladder .ls-comm-a',
-                                  'placeholder').startswith('IBKR')
+                                  'placeholder').startswith('TT')
 
         # ...and one it HAS been given shows that.
         assert page.input_value('.ladder .ls-comm-b') == '3.5'
@@ -1780,7 +1777,7 @@ def test_tidy_puts_every_window_back_in_the_row(page):
     # layout of its own, so a reload stays tidy instead of reopening the
     # first-load desk.
     assert page.evaluate(
-        "() => window.localStorage.getItem('ibtrader.windows.v1')") in (
+        "() => window.localStorage.getItem('tttrader.windows.v1')") in (
             None, '{}', '{"_desk":1}')
 
 
@@ -1796,7 +1793,7 @@ def test_tidy_keeps_the_fair_window_in_the_row_across_renders(page):
     page.wait_for_selector('.window.fairwin', state='detached',
                            timeout=WAIT)
     page.evaluate("""() => {
-        window.localStorage.removeItem('ibtrader.windows.v1');
+        window.localStorage.removeItem('tttrader.windows.v1');
         window.MT5Trader.showFairWindow('XAUUSD_|GC1226', true);
     }""")
     page.wait_for_selector('.window.fairwin', timeout=WAIT)
@@ -1837,8 +1834,8 @@ def test_a_floating_ladder_is_really_lifted_out_of_the_row(page):
 
 def seed_config(page, pairs=True):
     """A saved account and pair, as a configured install has."""
-    # IBKR sources on a closed local port: configured, never reached.
-    local = {'exchange': 'IBKR', 'app': 'GATEWAY', 'host': '127.0.0.1',
+    # TT sources on a closed local port: configured, never reached.
+    local = {'exchange': 'TT', 'app': 'GATEWAY', 'host': '127.0.0.1',
              'port': 9}
     config = {'accounts': {'acct_a': dict(local), 'acct_b': dict(local)},
               'pairs': {}}
@@ -2812,17 +2809,11 @@ def test_the_window_is_ONE_choice_on_the_ladder_it_belongs_to(page):
     assert page.locator('.ladder .ls-algo-window').count() == 0
     options = page.eval_on_selector(
         '.ladder .ls-algo', 'el => [...el.options].map(o => o.value)')
-    # OFF, the Fair spread reading, or SIGNALS. There is no mode that
-    # trades, so there is nothing called LIVE to pick.
-    assert options == ['NONE', 'FAIR_SPREAD', 'ALGO']
-    labels = page.eval_on_selector(
-        '.ladder .ls-algo', 'el => [...el.options].map(o => o.textContent)')
-    assert labels == ['Off', 'Fair spread', 'Signals']
+    assert options == ['NONE', 'FAIR_SPREAD', 'ALGO', 'ALGO_LIVE']
     # The group says out loud what the Algo is NOT.
     note = ' '.join(page.text_content(
         '.ladder .ls-group:has(.ls-algo) .lsf-note').split())
-    assert 'nothing is ever sent' in note
-    assert 'Clicks on the ladder RECORD' in note
+    assert 'nothing is sent' in note and 'clicks on the ladder work' in note
     page.click('.ladder .ls-close')
 
 
@@ -2904,7 +2895,7 @@ def test_nothing_about_the_take_profit_is_sent_to_the_broker():
     """It is a price on the SCREEN. No bracket order, no broker-side
     stop — one leg stopping alone converts the hedge into a naked
     position, which is the rule this whole system is built around."""
-    source = (Path(__file__).resolve().parent.parent / 'ibtrader'
+    source = (Path(__file__).resolve().parent.parent / 'tttrader'
               / 'takeprofit.py').read_text(encoding='utf-8')
     for forbidden in ('place_limit', 'order(', 'send_market_order',
                       'sl=', 'tp='):
@@ -4077,7 +4068,7 @@ def test_the_lots_one_spread_costs_can_be_typed_and_says_what_is_in_force(
     assert 'per 1.00 of spread' in note
     assert 'Qty 1.00 sends 0.10 / 0.10 lots' in note
     # The contract size is MT5's, never the trader's.
-    assert 'come from IBKR and are never typed in' in note
+    assert 'come from TT and are never typed in' in note
 
     page.evaluate(SPY_ON_PAIR_SAVE)
     page.fill('.ladder .ls-clip-a', '1')
@@ -4291,7 +4282,7 @@ def test_an_ordinary_OUTCOME_is_not_toasted_as_an_error(page):
 def test_the_system_says_its_own_name_top_left(page):
     """It is called Nexus, and a screen that a desk sits in front of all
     day should say what it is. Top left, where a name belongs."""
-    assert page.title() == 'NEXUS IB'
+    assert page.title() == 'NEXUS TT'
 
     brand = page.locator('#brand')
     assert brand.count() == 1
@@ -4985,60 +4976,63 @@ def test_in_a_position_the_Algo_window_shows_entry_legs_levels_and_the_bar(
 
 
 def test_the_ladder_title_bar_carries_the_Algo_switch(page):
-    """One click from the ladder: OFF / SIGNALS - and nothing else. The
-    Algo never trades, so there is no LIVE to pick and nothing to
-    confirm: SIGNALS goes straight through."""
+    """One click from the ladder: OFF / DRY RUN / LIVE. Picking LIVE
+    still asks first and sends nothing until confirmed."""
     open_ladder(page)
     page.paths['publisher'].publish()
     page.wait_for_function(
         "() => (document.querySelector('.ladder .algo-btn') || {})"
         ".textContent === 'ALGO OFF'", timeout=WAIT)
-    choices = page.eval_on_selector_all(
-        '.ladder .algo-menu button[data-algo]',
-        'nodes => nodes.map(n => n.dataset.algo)')
-    assert choices == ['NONE', 'ALGO']
-    menu = page.text_content('.ladder .algo-menu')
-    assert 'SIGNALS' in menu and 'LIVE' not in menu
     page.evaluate(SPY_ON_COMMANDS)
     try:
         page.click('.ladder .algo-btn')
         page.wait_for_selector('.ladder .algo-menu:not([hidden])',
                                timeout=WAIT)
+        page.click('.ladder .algo-menu button[data-algo="ALGO_LIVE"]')
+        page.wait_for_selector('#modal:not(.hidden)', timeout=WAIT)
+        assert 'LIVE' in page.text_content('#modal-title')
+        assert algo_commands(page) == []                 # nothing sent yet
+        page.click('#modal-cancel')
+        # The control: a dry run goes straight through.
+        page.click('.ladder .algo-btn')
         page.click('.ladder .algo-menu button[data-algo="ALGO"]')
         page.wait_for_function(
             "() => window.__commands.some(c => c.kind === 'set_algo')",
             timeout=WAIT)
-        [command] = algo_commands(page)
-        assert command['payload']['algo'] == 'ALGO'
-        assert command['payload']['mode'] == 'SIGNALS'
-        assert page.locator('#modal:not(.hidden)').count() == 0
+        assert algo_commands(page)[-1]['payload']['mode'] == 'DRY_RUN'
     finally:
         page.evaluate('() => { window.fetch = window.__realFetch; }')
 
 
-def test_the_switch_says_SIGNALS_when_the_Algo_is_on_and_never_LIVE(page):
-    """The word LIVE appears nowhere on the Algo: on, it is SIGNALS -
-    in the title bar and in its window."""
+def test_the_switch_says_LIVE_when_the_Algo_trades(page):
     open_ladder(page)
+    publisher = page.paths['publisher']
+    publisher.algo = 'ALGO'
+    publisher.algo_block = _algo_block(mode='LIVE')
     try:
-        _ladder_with_algo(page, 'SIGNALS')
-        button = page.locator('.ladder .algo-btn')
-        assert 'dry' in button.get_attribute('class')
-        assert 'LIVE' not in (button.get_attribute('title') or '')
-        page.wait_for_selector('.window.algowin .aw-mode', timeout=WAIT)
-        assert page.text_content('.window.algowin .aw-mode') == 'SIGNALS'
+        publisher.publish()
+        page.wait_for_function(
+            "() => (document.querySelector('.ladder .algo-btn') || {})"
+            ".textContent === 'ALGO LIVE'", timeout=WAIT)
+        assert 'live' in page.get_attribute('.ladder .algo-btn', 'class')
+        assert page.text_content('.window.algowin .aw-mode') == 'LIVE'
     finally:
-        _algo_off(page)
+        publisher.algo = 'NONE'
+        publisher.algo_block = None
+        publisher.publish()
+    page.wait_for_function(
+        "() => (document.querySelector('.ladder .algo-btn') || {})"
+        ".textContent === 'ALGO OFF'", timeout=WAIT)
 
-
-def _ladder_with_algo(page, mode='SIGNALS'):
+def _ladder_with_algo(page, mode):
     publisher = page.paths['publisher']
     publisher.algo = 'ALGO'
     publisher.algo_block = _algo_block(mode=mode)
     publisher.publish()
+    want = 'ALGO LIVE' if mode == 'LIVE' else 'ALGO SIGNALS'
     page.wait_for_function(
-        "() => (document.querySelector('.ladder .algo-btn') || {})"
-        ".textContent === 'ALGO SIGNALS'", timeout=WAIT)
+        "(want) => (document.querySelector('.ladder .algo-btn') || {})"
+        ".textContent === want", arg=want, timeout=WAIT)
 
 
 def _algo_off(page):
@@ -5056,30 +5050,54 @@ def _click_a_bid(page):
                   "'.ladder .grid tbody td.bid').click()")
 
 
-def test_a_SIGNALS_ladder_is_greyed_and_records_nothing_by_hand(page):
-    """W3's "Algo or Manual, never both": with the Algo on (SIGNALS)
-    the ladder's ways IN are off and say why, and a click sends nothing.
-    CLOSE ALL stays. The control: Algo OFF, the same click is sent."""
+def test_a_LIVE_ladder_is_locked_and_says_so(page):
+    """Algo or Manual, never both — on the SCREEN, not only in the
+    engine. While LIVE the ways in are off (and a click on the grid
+    sends nothing), the ladder says why, and the ways out stay."""
     open_ladder(page)
     try:
+        _ladder_with_algo(page, 'LIVE')
+        page.wait_for_selector('.ladder .algo-lock:not([hidden])',
+                               timeout=WAIT)
+        assert 'manual orders are off' in page.text_content(
+            '.ladder .algo-lock')
+        # A strip ABOVE the ladder, never in place of it: the prices are
+        # still the thing the trader is watching.
+        grid = page.locator('.ladder .grid').bounding_box()
+        assert grid['width'] > 200 and grid['height'] > 200, grid
+        lock = page.locator('.ladder .algo-lock').bounding_box()
+        assert lock['y'] + lock['height'] <= grid['y'] + 1
+        assert page.is_disabled('.ladder .buy-touch')
+        assert page.is_disabled('.ladder .sell-touch')
+        assert page.is_disabled('.ladder .keypad .qty')
+        # A close is never withheld.
+        assert page.is_enabled('.ladder .flatten')
+        assert page.is_enabled('.ladder .close-limit-go')
+
+        page.evaluate(SPY_ON_COMMANDS)
+        page.evaluate("() => { document.getElementById('toasts')"
+                      ".innerHTML = ''; }")
+        _click_a_bid(page)
+        page.wait_for_selector('.toast:has-text("manual orders are off")',
+                               timeout=WAIT)
+        assert not page.evaluate(
+            "() => window.__commands.some(c => c.kind === 'click')")
+    finally:
+        page.evaluate('() => { window.fetch = window.__realFetch || '
+                      'window.fetch; }')
+        _algo_off(page)
+
+
+def test_the_CONTROL_a_dry_run_ladder_still_trades_by_hand(page):
+    open_ladder(page)
+    try:
+        _ladder_with_algo(page, 'DRY_RUN')
+        assert page.locator('.ladder .algo-lock[hidden]').count() == 1
+        assert page.is_enabled('.ladder .buy-touch')
+        assert page.is_enabled('.ladder .keypad .qty')
         page.evaluate(SPY_ON_COMMANDS)
         page.evaluate("() => { window.MT5Trader.state.snapshot"
                       ".confirm_market_clicks = false; }")
-        _ladder_with_algo(page, 'SIGNALS')
-        assert page.locator('.ladder .algo-lock:not([hidden])').count() == 1
-        assert 'ALGO SIGNALS' in page.text_content('.ladder .algo-lock')
-        assert not page.is_enabled('.ladder .buy-touch')
-        assert page.is_enabled('.ladder .flatten')
-        _click_a_bid(page)
-        page.wait_for_timeout(300)
-        assert not page.evaluate(
-            "() => window.__commands.some(c => c.kind === 'click')")
-        # The control: OFF, and the same click is sent.
-        _algo_off(page)
-        page.evaluate("() => { window.MT5Trader.state.snapshot"
-                      ".confirm_market_clicks = false; }")
-        assert page.locator('.ladder .algo-lock[hidden]').count() == 1
-        assert page.is_enabled('.ladder .buy-touch')
         _click_a_bid(page)
         page.wait_for_function(
             "() => window.__commands.some(c => c.kind === 'click')",
@@ -5122,9 +5140,33 @@ def algo_commands(page):
             if c['kind'] == 'set_algo']
 
 
-def test_turning_the_Algo_on_from_the_cog_is_not_asked_about(page):
-    """SIGNALS sends nothing, so it asks nothing: Save sends it straight
-    to the engine as SIGNALS."""
+def test_going_LIVE_asks_first_and_sends_nothing_until_confirmed(page):
+    open_ladder(page)
+    page.evaluate(SPY_ON_COMMANDS)
+    try:
+        page.click('.ladder .ladder-cog')
+        page.wait_for_selector('.ladder .ls-algo', timeout=WAIT)
+        page.select_option('.ladder .ls-algo', 'ALGO_LIVE')
+        page.click('.ladder .ls-save')
+        page.wait_for_selector('#modal:not(.hidden)', timeout=WAIT)
+        assert 'LIVE' in page.text_content('#modal-title')
+        assert 'REAL orders' in page.text_content('#modal-body')
+        assert algo_commands(page) == []            # nothing sent yet
+
+        page.click('#modal-confirm')
+        page.wait_for_function(
+            "() => window.__commands.some(c => c.kind === 'set_algo')",
+            timeout=WAIT)
+        [command] = algo_commands(page)
+        assert command['payload']['mode'] == 'LIVE'
+        assert command['payload']['confirmed'] is True
+    finally:
+        page.evaluate('() => { window.fetch = window.__realFetch; }')
+
+
+def test_a_dry_run_is_not_asked_about(page):
+    """The control: the Algo in dry run sends nothing, so it asks
+    nothing."""
     open_ladder(page)
     page.evaluate(SPY_ON_COMMANDS)
     try:
@@ -5136,9 +5178,31 @@ def test_turning_the_Algo_on_from_the_cog_is_not_asked_about(page):
             "() => window.__commands.some(c => c.kind === 'set_algo')",
             timeout=WAIT)
         [command] = algo_commands(page)
-        assert command['payload']['algo'] == 'ALGO'
-        assert command['payload']['mode'] == 'SIGNALS'
+        assert command['payload']['mode'] == 'DRY_RUN'
         assert page.locator('#modal:not(.hidden)').count() == 0
+    finally:
+        page.evaluate('() => { window.fetch = window.__realFetch; }')
+
+
+def test_leaving_LIVE_with_a_position_offers_close_or_hand_over(page):
+    open_ladder(page)
+    page.evaluate(SPY_ON_COMMANDS, {
+        'ok': False, 'choose': ['close', 'manual'],
+        'reason': 'the Algo holds 1 position(s) on XAUUSD_|GC1226'})
+    try:
+        page.evaluate(
+            "() => window.MT5Trader.setAlgo('XAUUSD_|GC1226', 'NONE')")
+        page.wait_for_selector('#modal:not(.hidden)', timeout=WAIT)
+        assert page.is_visible('#modal-alt')
+        assert 'Hand it to manual' in page.text_content('#modal-alt')
+        page.evaluate("() => { window.__answer = {ok: true}; }")
+        page.click('#modal-alt')
+        page.wait_for_function(
+            "() => window.__commands.filter(c => c.kind === 'set_algo')"
+            ".length === 2", timeout=WAIT)
+        assert algo_commands(page)[-1]['payload']['off_action'] == 'manual'
+        # The second answer is gone again for every other question.
+        assert not page.is_visible('#modal-alt')
     finally:
         page.evaluate('() => { window.fetch = window.__realFetch; }')
 
@@ -5751,7 +5815,7 @@ def write_chart_history(page, key, tf, count=150, age_sec=0.0,
                         volume=False):
     """What the engine writes when the chart asks for MT5's candles.
     `age_sec`: how long ago it was read - its candles end then."""
-    from ibtrader import chart
+    from tttrader import chart
     seconds = tf * 60
     now = time.time() - age_sec
     end = now - now % seconds
@@ -6020,7 +6084,7 @@ def test_the_monitor_takes_the_room_there_is(page):
     """A flat 560px default left the bottom third of the screen as bare
     desktop under a tab that is several screens long."""
     page.evaluate("""() => {
-        window.localStorage.removeItem('ibtrader.windows.v1');
+        window.localStorage.removeItem('tttrader.windows.v1');
         const s = window.MT5Trader.state;
         s.open = ['monitor:'];
         s.monitorTab = 'analysis';
@@ -6323,7 +6387,7 @@ def test_sessions_opens_a_timeline_with_the_moment_marked(page):
         _restore_sessions_clock(page)
 
 
-# -- the Exchanges page: the IBKR price source ---------------------------------
+# -- the Exchanges page: the TT price source ---------------------------------
 
 #: The .env keys the Exchanges page writes. Saving goes through
 #: `os.environ` too, in THIS process - another module must not inherit a
@@ -6331,11 +6395,12 @@ def test_sessions_opens_a_timeline_with_the_moment_marked(page):
 #: that set a key a second time, after a save had written it, had
 #: monkeypatch put the SAVED value back (IB_PORT=7497 then leaked into
 #: every module that ran later).
-IB_KEYS = ('IB_APP', 'IB_HOST', 'IB_PORT', 'IB_CLIENT_ID', 'IB_PAPER')
+IB_KEYS = ('TT_BRIDGE_HOST', 'TT_BRIDGE_PORT', 'TT_ENVIRONMENT',
+           'TT_ACCOUNT', 'TT_APP_KEY')
 
 
 def _strip_ib_keys(env_path):
-    """Take the IBKR keys out of a .env, leaving any other line alone."""
+    """Take the TT keys out of a .env, leaving any other line alone."""
     try:
         lines = env_path.read_text(encoding='utf-8').splitlines()
     except OSError:
@@ -6350,7 +6415,7 @@ def _strip_ib_keys(env_path):
 @pytest.fixture(autouse=True)
 def _ib_env_stays_in_its_test(request):
     """Every test leaves IB_* as it found them: `os.environ` back to its
-    values before the test, and the IBKR keys out of the .env beside the
+    values before the test, and the TT keys out of the .env beside the
     module's config, which `Config.from_file` would otherwise load back
     (override=True) on a later request."""
     before = {key: os.environ.get(key) for key in IB_KEYS}
@@ -6391,166 +6456,171 @@ def _env(page):
     return out
 
 
-class _AnsweringIB:
-    """An IB Gateway that answers the Test: which app, its server
-    version, paper, the farms - as `connection_info` reports them."""
+class _AnsweringTT:
+    """A Nexus TT bridge that answers the Test: protocol version, TT
+    environment and account - as `connection_info` reports them."""
 
     def __init__(self, account):
         from types import SimpleNamespace
         self.account = SimpleNamespace(name=account.name)
 
+    def initialize(self):
+        return True
+
     def is_alive(self):
         return True
 
     def connection_info(self):
-        return {'app': 'GATEWAY', 'server_version': 176, 'paper': True,
-                'farms': {'usfarm': 'OK'}, 'read_only': True}
+        return {'app': 'TT', 'server_version': 2, 'paper': True,
+                'environment': 'ProdSim', 'connected': True}
+
+    def account_info(self):
+        from types import SimpleNamespace
+        return SimpleNamespace(login='DEMO-1', equity=None, margin=None,
+                               margin_level=None, balance=None,
+                               currency='USD', server='TT ProdSim',
+                               company='TT', name='DEMO-1', credit=None,
+                               margin_free=None, profit=None,
+                               leverage=None, margin_so_call=None,
+                               margin_so_so=None)
 
     def shutdown(self):
         pass
 
 
-def test_the_price_source_is_IBKR_saved_from_its_row_with_no_key_asked(page):
-    """No API key, secret or password exists anywhere on this desk: the
-    trader logs into IB Gateway / TWS themselves. The row is the app,
-    host, port, client ID and live/paper - and Save writes them to .env."""
+def test_the_TT_account_is_saved_from_its_row_and_no_key_is_asked(page):
+    """The TT app key is put in .env by hand and never on this page: the
+    row is the bridge's host and port, the TT environment and the TT
+    account - and Save writes them to .env. It shows only WHETHER the
+    app key is there."""
     _clean_ib_env()
-    # A fresh install: no price source saved yet (an earlier test may
-    # have left one), so the row to fill in is there.
+    # A fresh install: no account saved yet (an earlier test may have
+    # left one), so the row to fill in is there.
     with open(page.paths['config'], 'w', encoding='utf-8') as f:
         json.dump({'accounts': {}, 'pairs': {}}, f)
     page.click('#open-settings')
-    page.wait_for_selector('.window.settings .ib-accounts', timeout=WAIT)
+    page.wait_for_selector('.window.settings .tt-accounts', timeout=WAIT)
     page.wait_for_selector('.window.settings tr[data-account=""]',
                            timeout=WAIT)
     headers = page.eval_on_selector_all(
-        '.window.settings .ib-accounts thead th',
+        '.window.settings .tt-accounts thead th',
         'nodes => nodes.map(n => n.textContent)')
-    assert headers == ['Name', 'Source', 'App', 'Host', 'Port', 'Client ID',
-                       'Account', '']
-    # Nothing to type a secret into. (The screen-lock PIN, elsewhere on
-    # the page, is this desk's own and not a credential.)
+    assert headers == ['Name', 'Source', 'Bridge host', 'Bridge port',
+                       'Environment', 'TT account', 'App key', '']
     settings = page.locator('.window.settings .accounts')
-    # No IBKR password, anywhere. The one masked box on the page is the
+    # No key box, anywhere. The one masked box on the page is the
     # Telegram bot token, kept in .env and never shown back.
-    assert settings.locator('.ib-accounts input[type="password"]').count() \
+    assert settings.locator('.tt-accounts input[type="password"]').count() \
         == 0
     assert settings.locator('input[type="password"]:not(.tg-token)') \
         .count() == 0
-    for gone in ('.f-key', '.f-secret', '.f-passphrase', '.f-baseurl'):
+    for gone in ('.f-key', '.f-secret', '.f-passphrase', '.f-app',
+                 '.f-client', '.f-paper'):
         assert settings.locator(gone).count() == 0, gone
     sources = page.eval_on_selector(
         '.window.settings tr[data-account=""] .f-exchange',
         'el => [...el.options].map(o => o.value)')
-    assert sources == ['IBKR', 'SIM']
+    assert sources == ['TT', 'SIM']
+    envs = page.eval_on_selector(
+        '.window.settings tr[data-account=""] .f-env',
+        'el => [...el.options].map(o => o.value)')
+    assert envs == ['ProdSim', 'UatCert', 'ProdLive']
 
     row = page.locator('.window.settings tr[data-account=""]')
-    row.locator('.f-name').fill('ibkr')
-    row.locator('.f-app').select_option('TWS')
-    row.locator('.f-port').fill('7497')
-    row.locator('.f-client').fill('23')
-    row.locator('.f-paper').select_option('paper')
+    row.locator('.f-name').fill('tt')
+    row.locator('.f-port').fill('8041')
+    row.locator('.f-env').select_option('UatCert')
+    row.locator('.f-ttacct').fill('DEMO-1')
     row.locator('.save-account').click()
-    saved = 'tr[data-account="ibkr"][data-exchange="IBKR"]'
+    saved = 'tr[data-account="tt"][data-exchange="TT"]'
     page.wait_for_selector(saved, timeout=WAIT)
 
     env = _env(page)
-    assert env['IB_APP'] == 'TWS' and env['IB_PORT'] == '7497', env
-    assert env['IB_CLIENT_ID'] == '23' and env['IB_PAPER'] == 'true', env
-    assert not [key for key in env
-                if 'PASSWORD' in key or 'SECRET' in key or 'KEY' in key]
-    # The row reads back what was saved.
-    assert page.locator(saved + ' .f-app').input_value() == 'TWS'
-    assert page.locator(saved + ' .f-port').input_value() == '7497'
-    assert page.locator(saved + ' .f-paper').input_value() == 'paper'
-    # Test and Delete are on it; MT5's Connect and OKX's Diagnose are not.
+    assert env['TT_BRIDGE_PORT'] == '8041', env
+    assert env['TT_ENVIRONMENT'] == 'UatCert', env
+    assert env['TT_ACCOUNT'] == 'DEMO-1', env
+    assert 'TT_APP_KEY' not in env
+    # The row reads back what was saved, and says the key is missing.
+    assert page.locator(saved + ' .f-port').input_value() == '8041'
+    assert page.locator(saved + ' .f-env').input_value() == 'UatCert'
+    assert 'not in .env' in page.text_content(saved)
     assert page.locator(saved + ' .test-account').count() == 1
     assert page.locator(saved + ' .delete-account').count() == 1
-    assert page.locator(saved + ' .connect-account').count() == 0
     assert page.locator(saved + ' .diagnose-account').count() == 0
     page.click('.window.settings .close')
 
 
-def _ib_account(page, name='IB Check'):
-    """An IBKR price source saved through the page's own API."""
+def _ib_account(page, name='TT Check'):
+    """A TT account saved through the page's own API."""
     page.evaluate("""async (name) => {
         await fetch('/api/accounts/' + encodeURIComponent(name), {
             method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({exchange: 'IBKR', app: 'GATEWAY',
-                                  host: '127.0.0.1', port: '',
-                                  paper: true})});
+            body: JSON.stringify({exchange: 'TT', host: '127.0.0.1',
+                                  port: '', environment: 'ProdSim'})});
         await window.MT5Settings.refresh();
     }""", name)
     page.wait_for_selector(f'tr[data-account="{name}"]', timeout=WAIT)
 
 
-def test_the_exchanges_page_carries_test_and_delete_on_an_IBKR_row(page):
+def test_the_exchanges_page_carries_test_and_delete_on_a_TT_row(page):
     _clean_ib_env()
+    with open(page.paths['config'], 'w', encoding='utf-8') as f:
+        json.dump({'accounts': {}, 'pairs': {}}, f)
     page.click('#open-settings')
     page.wait_for_selector('.window.settings')
     _ib_account(page)
-    row = page.locator('tr[data-account="IB Check"]')
-    assert row.get_attribute('data-exchange') == 'IBKR'
+    row = page.locator('tr[data-account="TT Check"]')
+    assert row.get_attribute('data-exchange') == 'TT'
     for name in ('test-account', 'save-account', 'delete-account'):
         assert row.locator('.' + name).count() == 1
     assert row.locator('.diagnose-account').count() == 0
     assert 'Exchanges' in page.text_content('.window.settings .accounts h3')
-    assert 'IBKR' in page.text_content('.window.settings .accounts h3')
-    # How to set IB Gateway up, on the page: read-only, localhost only.
+    assert 'TT' in page.text_content('.window.settings .accounts h3')
+    # How to set TT up, on the page: the app key in .env, never here.
     hint = page.text_content('.window.settings .accounts')
-    assert 'Read-Only API' in hint and '127.0.0.1' in hint
+    assert 'TT_APP_KEY' in hint and 'NexusTTBridge' in hint
     page.click('.window.settings .close')
 
 
 def test_a_check_shows_its_answer_as_a_checklist_with_fixes(page):
     """A checklist that only says FAIL is one that sends the operator
-    to a forum: what did not answer, where, and what to do about it -
-    and, if the OTHER app answers on its own port, that is SAID, with a
-    button to use it. Never switched to by itself."""
-    _clean_ib_env(IB_APP='GATEWAY', IB_PAPER='true')
+    to a forum: what did not answer, where, and what to do about it."""
+    _clean_ib_env()
+    with open(page.paths['config'], 'w', encoding='utf-8') as f:
+        json.dump({'accounts': {}, 'pairs': {}}, f)
     page.click('#open-settings')
     page.wait_for_selector('.window.settings')
     _ib_account(page)
-    page.paths['feed'] = None                       # nothing on 4002
-    page.paths['answering'] = (7497,)               # ...but TWS paper is
+    page.paths['feed'] = None                       # nothing on 8040
     try:
-        page.locator('tr[data-account="IB Check"] .test-account').click()
+        page.locator('tr[data-account="TT Check"] .test-account').click()
         page.wait_for_selector('tr.checklist', timeout=WAIT)
         text = page.text_content('tr.checklist')
-        assert 'nothing answered on 127.0.0.1:4002 as IB Gateway' in text
+        assert 'the Nexus TT bridge did not answer on 127.0.0.1:8040' \
+            in text
         assert 'Connect call failed' in text            # the refusal itself
-        assert 'Enable ActiveX and Socket Clients' in text   # what to do
-        assert 'found TWS on 7497 (paper)' in text
-        assert page.locator('tr.c-fail').count() == 1
-        # The trader's choice, not ours: nothing was saved yet.
-        assert _env(page).get('IB_PORT') != '7497'
-        page.click('tr.checklist .use-found')
-        deadline = time.time() + WAIT / 1000
-        while _env(page).get('IB_PORT') != '7497' and \
-                time.time() < deadline:
-            time.sleep(0.1)
-        env = _env(page)
-        assert env.get('IB_PORT') == '7497' and env.get('IB_APP') == 'TWS', \
-            env
+        assert 'NexusTTBridge.exe' in text              # what to do
+        assert 'no TT app key in .env' in text
+        assert page.locator('tr.c-fail').count() == 2
 
-        # THE CONTROL: IB Gateway answering reads as a pass, in IBKR's
-        # own terms - which app, its server version, paper or live.
-        _clean_ib_env(IB_APP='GATEWAY', IB_PAPER='true')
-        page.paths['feed'] = _AnsweringIB
-        page.locator('tr[data-account="IB Check"] .test-account').click()
+        # THE CONTROL: a bridge that answers, with a key in .env, reads
+        # as a pass - the protocol, the environment and the account.
+        _clean_ib_env(TT_APP_KEY='not-a-real-key')
+        page.paths['feed'] = _AnsweringTT
+        page.locator('tr[data-account="TT Check"] .test-account').click()
         page.wait_for_function(
             "() => (document.querySelector('tr.checklist') || {})"
             ".textContent && document.querySelector('tr.checklist')"
-            ".textContent.indexOf('server version 176') >= 0",
+            ".textContent.indexOf('TT account DEMO-1') >= 0",
             timeout=WAIT)
         text = page.text_content('tr.checklist')
-        assert 'IB Gateway answered on 127.0.0.1:4002' in text
-        assert 'a PAPER account' in text
+        assert 'the Nexus TT bridge answered on 127.0.0.1:8040' in text
+        assert 'TT environment ProdSim' in text
+        assert 'not-a-real-key' not in text
         assert page.locator('tr.c-fail').count() == 0
         assert page.locator('tr.c-pass').count() >= 1
     finally:
         page.paths['feed'] = None
-        page.paths['answering'] = ()
         page.click('.window.settings .close')
 
 
@@ -6576,7 +6646,7 @@ def test_an_error_toast_is_given_a_timer_so_refusals_stop_stacking(page):
         };
     }""")
     try:
-        row = page.locator('tr[data-account="IB Check"]')
+        row = page.locator('tr[data-account="TT Check"]')
         row.locator('.f-port').fill('not-a-port')
         row.locator('.save-account').click()
         page.wait_for_selector('.toast:not(.ok)')
@@ -6587,7 +6657,7 @@ def test_an_error_toast_is_given_a_timer_so_refusals_stop_stacking(page):
         longest = max(delays)
         assert 5000 <= longest <= 20000, (
             f'{longest}ms is not "readable, then gone": {delays}')
-        assert _env(page).get('IB_PORT') != 'not-a-port'
+        assert _env(page).get('TT_BRIDGE_PORT') != 'not-a-port'
     finally:
         page.evaluate("""() => {
             if (window.__realTimeout) { window.setTimeout = window.__realTimeout; }
@@ -6600,7 +6670,7 @@ def test_an_error_toast_is_given_a_timer_so_refusals_stop_stacking(page):
 
 def _slip_report(**over):
     """A report as `/api/slippage` builds it, from the real report code."""
-    from ibtrader import slippage
+    from tttrader import slippage
     from test_slippage_split import position
     body = slippage.report([position(**over)], names={'OIL': 'USOIL|UKOIL'},
                            window={'label': 'since Wed 18 Nov 16:55 broker '
@@ -7165,7 +7235,7 @@ def test_tidy_tiles_the_desk_edge_to_edge(page):
                     bottom(box['ladder']))
         # Saved like a layout made by hand.
         saved = page.evaluate(
-            "() => JSON.parse(localStorage.getItem('ibtrader.windows.v1'))")
+            "() => JSON.parse(localStorage.getItem('tttrader.windows.v1'))")
         assert saved['monitor:']['auto'] is False
         assert page.errors == []
         # Shift-Tidy: the plain row.
@@ -7389,14 +7459,14 @@ def test_the_algo_window_shows_each_legs_expiry_red_near_the_roll(page):
     assert not a_red
 
 
-def test_a_leg_with_no_expiry_from_IBKR_says_so(page):
+def test_a_leg_with_no_expiry_from_TT_says_so(page):
     lines = _algo_leg_expiries(page, {
         'warn_days': 5,
         'a': {'last_trade_date': None, 'days_left': None},
         'b': {'last_trade_date': '20270120', 'days_left': None,
               'local_symbol': 'CLG7'}})
     assert lines[0][0].startswith('expiry \u2014'), lines
-    assert 'IBKR gave no last trade date' in lines[0][0]
+    assert 'TT gave no last trade date' in lines[0][0]
     assert lines[1][0] == 'expires 20 Jan 2027', lines
 
 
@@ -8025,7 +8095,7 @@ def test_a_trade_carries_the_traders_note_and_saves_it(page):
         window.MT5Trader.render(); }""")
 
 
-# -- recording: what to do in TT -------------------------------------------------
+# -- toasts -----------------------------------------------------------------------
 
 #: Toast lifetimes, fast-forwarded: an ordinary toast removes itself on
 #: a 4s (ok) or 10s (error) timer. Fired at once here, so a toast that
@@ -8039,171 +8109,8 @@ FAST_FORWARD_TOAST_TIMERS = """() => {
 }"""
 
 
-def test_a_recorded_click_says_what_to_place_in_TT_and_it_stays(page):
-    """A click RECORDS both legs; the engine's answer carries `tt`, the
-    orders as the trader must enter them. That is an instruction, not an
-    outcome, so it stays until the trader dismisses it. The control: an
-    ordinary outcome on the same click clears itself."""
-    open_ladder(page)
-    page.evaluate("() => document.getElementById('toasts').innerHTML = ''")
-    tt = 'Recorded — place it in TT: BUY 1 GC1226, SELL 1 XAUUSD_'
-    page.evaluate(SPY_ON_COMMANDS, {'ok': True, 'tt': tt,
-                                    'recorded': ['REC-7']})
-    page.evaluate(FAST_FORWARD_TOAST_TIMERS)
-    try:
-        page.evaluate("() => { window.MT5Trader.state.snapshot"
-                      ".confirm_market_clicks = false; }")
-        page.click('.ladder .buy-touch')
-        page.wait_for_selector('#toasts .toast.signal', timeout=WAIT)
-        assert tt in page.text_content('#toasts .toast.signal')
-        page.wait_for_timeout(500)
-        assert page.locator('#toasts .toast.signal').count() == 1
-        page.click('#toasts .toast.signal')
-        assert page.locator('#toasts .toast.signal').count() == 0
-
-        # THE CONTROL: an answer with no `tt` is an ordinary outcome, on
-        # an ordinary timer.
-        page.evaluate("() => { window.__answer = {ok: true, reason: "
-                      "'59.1 is away from the market — resting here'}; }")
-        page.click('.ladder .buy-touch')
-        page.wait_for_function(
-            "() => window.__commands.filter(c => c.kind === 'click')"
-            ".length === 2", timeout=WAIT)
-        page.wait_for_timeout(800)
-        assert page.locator('#toasts .toast').count() == 0
-    finally:
-        page.evaluate("""() => {
-            window.fetch = window.__realFetch || window.fetch;
-            if (window.__realTimeout) { window.setTimeout = window.__realTimeout; }
-            document.getElementById('toasts').innerHTML = '';
-        }""")
-
-
-def test_an_exit_alert_stays_until_it_is_acknowledged(page):
-    """A recorded close (Close, CLOSE ALL, an Algo exit, a level) is a
-    trade the trader must now make in TT. It is said once and KEPT -
-    across every poll - until Acknowledge, which tells the engine."""
-    open_ladder(page)
-    publisher = page.paths['publisher']
-    alert = {'id': '1790000000.000-1', 'pair': 'XAUUSD_|GC1226',
-             'kind': 'EXIT', 'position_id': 'REC-3',
-             'text': 'Recorded — close it in TT: SELL 1 GC1226, '
-                     'BUY 1 XAUUSD_',
-             'reason': 'closed by trader', 'at': time.time(),
-             'acked': False, 'live': True}
-    page.evaluate(SPY_ON_COMMANDS)
-    try:
-        publisher.alerts = [alert]
-        publisher.publish()
-        page.wait_for_selector('#alerts .exit-alert', timeout=WAIT)
-        text = page.text_content('#alerts .exit-alert')
-        assert 'EXIT' in text and 'REC-3' in text
-        assert 'close it in TT: SELL 1 GC1226, BUY 1 XAUUSD_' in text
-        assert 'closed by trader' in text
-        page.wait_for_timeout(1000)                  # five polls
-        assert page.locator('#alerts .exit-alert').count() == 1
-        assert page.locator('#alerts .exit-alert .ack-alert').count() == 1
-
-        page.click('#alerts .exit-alert .ack-alert')
-        page.wait_for_function(
-            "() => window.__commands.some(c => c.kind === 'ack_alert')",
-            timeout=WAIT)
-        [ack] = [c for c in page.evaluate('() => window.__commands')
-                 if c['kind'] == 'ack_alert']
-        assert ack['payload']['alert_id'] == alert['id']
-        # Gone once the engine stops publishing it as unacknowledged.
-        publisher.alerts = []
-        publisher.publish()
-        page.wait_for_function(
-            "() => !document.querySelector('#alerts .exit-alert')",
-            timeout=WAIT)
-        assert page.evaluate(
-            "() => document.getElementById('alerts').hidden") is True
-    finally:
-        publisher.alerts = None
-        publisher.publish()
-        page.evaluate('() => { window.fetch = window.__realFetch || '
-                      'window.fetch; }')
-
-
-def test_the_TT_fills_dialog_saves_each_leg_through_amend_fill(page):
-    """Recorded at the touch until the trader enters what TT filled.
-    The dialog starts from what was recorded, sends one `amend_fill` per
-    leg, and a box left blank keeps that leg as recorded."""
-    open_ladder(page)
-    publisher = page.paths['publisher']
-
-    def leg(side, price, symbol, account):
-        return {'side': side, 'volume': 1.0, 'contract_size': 100.0,
-                'price': price, 'sent_price': price, 'symbol': symbol,
-                'account': account, 'tt': False, 'exit_tt': False,
-                'position_tickets': ['REC-5/' + account[-1].upper()],
-                'order_ticket': None}
-    position = _open_position(
-        position_id='REC-5', side='BUY', order_type='MARKET',
-        entry_slippage=None,
-        leg_a=leg('SELL', 4607.38, 'XAUUSD_', 'acct_a'),
-        leg_b=leg('BUY', 4660.80, 'GC1226', 'acct_b'))
-    page.evaluate(SPY_ON_COMMANDS)
-    try:
-        publisher.positions = [position]
-        publisher.publish()
-        page.evaluate("""() => { const s = window.MT5Trader.state;
-            s.open = ['monitor:']; s.monitorTab = 'positions';
-            window.MT5Trader.render(); }""")
-        row = '.monitor tr[data-position="REC-5"]'
-        page.wait_for_selector(row, timeout=WAIT)
-        text = page.text_content(row)
-        assert 'REC-5' in text and 'RECORDED · touch' in text
-        # Unmeasured until the TT fills are in: a dash, never 0.0000.
-        assert '0.0000' not in text
-        assert page.locator(row + ' .close-position').text_content() == \
-            'Close'
-
-        page.click(row + ' .tt-fill')
-        page.wait_for_selector('#tt-modal:not(.hidden)', timeout=WAIT)
-        assert 'REC-5' in page.text_content('#tt-title')
-        assert 'Leg A SELL XAUUSD_' in page.text_content('#tt-a-label')
-        assert 'Leg B BUY GC1226' in page.text_content('#tt-b-label')
-        assert float(page.input_value('#tt-a')) == pytest.approx(4607.38)
-        assert float(page.input_value('#tt-b')) == pytest.approx(4660.80)
-        page.fill('#tt-a', '')                       # keep A as recorded
-        page.fill('#tt-b', '4660.9')
-        page.click('#tt-save')
-        page.wait_for_selector('#tt-modal.hidden', state='attached',
-                               timeout=WAIT)
-        sent = [c['payload'] for c in page.evaluate('() => window.__commands')
-                if c['kind'] == 'amend_fill']
-        assert sent == [{'position_id': 'REC-5', 'leg': 'b',
-                         'which': 'entry', 'price': 4660.9}]
-
-        # The engine's refusal is said in the dialog, which stays open.
-        page.evaluate("() => { window.__answer = {ok: false, reason: "
-                      "'a fill price must be above 0'}; }")
-        page.click(row + ' .tt-fill')
-        page.wait_for_selector('#tt-modal:not(.hidden)', timeout=WAIT)
-        page.fill('#tt-a', '')
-        page.fill('#tt-b', '-1')
-        page.click('#tt-save')
-        page.wait_for_function(
-            "() => document.getElementById('tt-error').textContent"
-            ".indexOf('must be above 0') >= 0", timeout=WAIT)
-        assert page.locator('#tt-modal:not(.hidden)').count() == 1
-        page.click('#tt-cancel')
-        page.wait_for_selector('#tt-modal.hidden', state='attached',
-                               timeout=WAIT)
-    finally:
-        publisher.positions = None
-        publisher.publish()
-        page.evaluate('() => { window.fetch = window.__realFetch || '
-                      'window.fetch; }')
-        page.evaluate("() => window.MT5Trader.closePanel('monitor:')")
-
-
-# -- the pair picker, clicked -------------------------------------------------
-
 def _picker_months(symbol, first_con, count=60):
-    """A list as long as IBKR's real one (HO and CL list 60-odd months)."""
+    """A list as long as TT's real one (HO and CL list 60-odd months)."""
     rows = []
     for i in range(count):
         rows.append({'con_id': first_con + i,
@@ -8346,7 +8253,7 @@ _RB = {'local_symbol': 'RBG7', 'con_id': 400000001, 'contract_size': 42000,
 
 def test_the_pair_check_shows_each_legs_price_and_the_spread_now(page):
     """To see the right months were picked before saving: each leg's bid
-    / ask from IBKR, and the spread as its ladder will read it - here the
+    / ask from TT, and the spread as its ladder will read it - here the
     crack, 42 x RB - CL - to lay beside TT."""
     _picker_with_check(page, {'a': _CL, 'b': _RB})
     try:
@@ -8360,7 +8267,7 @@ def test_the_pair_check_shows_each_legs_price_and_the_spread_now(page):
         assert 'sell 21.6900 / buy 21.7420' in now, now
         assert 'β 1.0000' in now, now
         assert 'other way round' not in now
-        # A scale typed in moves the line with it: x1 is IBKR's own
+        # A scale typed in moves the line with it: x1 is TT's own
         # price, RB - beta x CL with beta = 1/42.
         page.fill('#picker .picker-scale-b', '1')
         now = page.text_content('#picker .picker-now')
@@ -8376,7 +8283,7 @@ def test_CONTROL_a_leg_with_no_price_shows_no_spread_and_says_why(page):
         assert page.locator('#picker .picker-bidask').nth(0) \
             .text_content() == 'no price'
         now = page.text_content('#picker .picker-now')
-        assert 'leg A has no price from IBKR' in now, now
+        assert 'leg A has no price from TT' in now, now
         assert 'mid' not in now
     finally:
         _close_picker(page)
@@ -8415,7 +8322,7 @@ def test_a_ladder_can_be_compacted_to_its_figures_and_legs(page):
         "() => !document.querySelector('.window.ladder').classList"
         ".contains('compact')", timeout=WAIT)
     assert page.locator('.window.ladder .body').first.is_visible()
-    page.evaluate("() => localStorage.removeItem('ibtrader.compact.v1')")
+    page.evaluate("() => localStorage.removeItem('tttrader.compact.v1')")
 
 
 def test_tidy_with_compact_ladders_puts_each_algo_under_its_ladder(page):
@@ -8444,7 +8351,7 @@ def test_tidy_with_compact_ladders_puts_each_algo_under_its_ladder(page):
         assert abs(ab['y'] - (lb['y'] + lb['height'])) <= 12, (lb, ab)
         assert abs(ab['width'] - lb['width']) <= 2
     finally:
-        page.evaluate("() => localStorage.removeItem('ibtrader.compact.v1')")
+        page.evaluate("() => localStorage.removeItem('tttrader.compact.v1')")
         ladder_node = page.locator('.window.ladder.compact')
         if ladder_node.count():
             ladder_node.first.locator('.compact-btn').dispatch_event('click')
@@ -8487,7 +8394,7 @@ def test_the_settings_windows_have_room(page):
             assert on_top, fx
         ladder.locator('.ls-close').dispatch_event('click')
     finally:
-        page.evaluate("() => localStorage.removeItem('ibtrader.compact.v1')")
+        page.evaluate("() => localStorage.removeItem('tttrader.compact.v1')")
         node = page.locator('.window.ladder.compact')
         if node.count():
             node.first.locator('.compact-btn').dispatch_event('click')
@@ -8541,7 +8448,7 @@ def test_with_charts_the_desk_scrolls_sideways_instead_of_squeezing(page):
             " return d.scrollWidth > d.clientWidth + 5; }")
     finally:
         page.set_viewport_size({'width': 1400, 'height': 900})
-        page.evaluate("() => localStorage.removeItem('ibtrader.compact.v1')")
+        page.evaluate("() => localStorage.removeItem('tttrader.compact.v1')")
         node = page.locator('.window.ladder.compact')
         if node.count():
             node.first.locator('.compact-btn').dispatch_event('click')
@@ -8579,7 +8486,7 @@ def test_a_compact_ladder_can_be_stretched_from_its_corner(page):
         page.wait_for_timeout(300)
         assert ladder.bounding_box()['height'] <= before['height'] + 4
     finally:
-        page.evaluate("() => localStorage.removeItem('ibtrader.compact.v1')")
+        page.evaluate("() => localStorage.removeItem('tttrader.compact.v1')")
         node = page.locator('.window.ladder.compact')
         if node.count():
             node.first.locator('.compact-btn').dispatch_event('click')
@@ -8818,7 +8725,7 @@ def test_CONTROL_a_ladder_drawn_on_its_own_is_measured_at_once(page):
 def test_a_size_that_moves_flashes_without_forcing_a_layout(page):
     # The flash used to be restarted around `void cell.offsetWidth`: a
     # forced layout of the whole desk for every size that moved, and
-    # with IBKR's full book that is many per redraw. The cell is new
+    # with TT's full book that is many per redraw. The cell is new
     # once its row is rewritten, so the class alone starts it.
     open_ladder(page)
     page.wait_for_selector('.ladder .grid tbody td.bid.has-qty',
@@ -8895,7 +8802,7 @@ def test_a_slow_redraw_makes_the_next_poll_wait_longer(page):
 
 
 def test_a_tt_spread_name_fills_both_legs_and_runs_the_check(page):
-    """The trader could not find TT's spreads among IBKR's months: the
+    """The trader could not find TT's spreads among TT's months: the
     name as TT shows it ('Feb27 RB-CL Crack') fills both legs - RB bought
     on B, CL on A - and the check runs, its price to lay beside TT."""
     import json as _json
@@ -8996,7 +8903,7 @@ def test_the_expiry_line_counts_the_open_positions_to_manage(page):
         {last_trade_date: '20261210', days_left: 7, local_symbol: 'BZF7'},
         10, 2)""")
     assert 'expiring' in html
-    assert '2 positions open: close or roll in TT' in html
+    assert '2 positions open: close or roll them' in html
     # CONTROL: outside the warning, the open positions are not mentioned.
     calm = page.evaluate("""() => window.MT5Trader.legExpiryHtml('B',
         {last_trade_date: '20270120', days_left: 48, local_symbol: 'BZG7'},
@@ -9026,25 +8933,6 @@ def test_the_algo_title_badge_follows_the_soonest_leg(page):
     hidden, _, _ = badge({'warn_days': 10, 'a': {'days_left': 18},
                           'b': {'days_left': 48}})
     assert hidden
-
-
-def test_tt_compare_shows_tts_price_and_whether_it_agrees_with_ibkr(page):
-    def line(tt, bid, ask, scale=1):
-        return page.evaluate("""([tt, bid, ask, scale]) =>
-            window.MT5Trader.ttLegHtml('A', tt, bid, ask, scale)""",
-                             [tt, bid, ask, scale])
-    live = {'state': 'LIVE', 'alias': 'CL Feb27', 'name': 'CL Feb27',
-            'bid': 85.76, 'ask': 85.79}
-    same = line(live, 85.76, 85.79)
-    assert 'same as IBKR' in same and 'differs' not in same, same
-    assert 'CL Feb27' in same and '85.76 / 85.79' in same
-    off = line(live, 85.75, 85.79)
-    assert 'differs' in off and 'bid +0.01' in off, off
-    down = line({'state': 'NO_SUCH_CONTRACT', 'alias': 'CL Dec39',
-                 'text': 'TT: NotFound CL Dec39'}, 85.76, 85.79)
-    assert 'down' in down and 'NotFound CL Dec39' in down, down
-    # CONTROL: TT prices off - nothing is drawn.
-    assert line(None, 85.76, 85.79) == ''
 
 
 def test_the_algo_window_says_what_the_spread_has_been(page):
@@ -9123,7 +9011,7 @@ def test_the_algo_window_says_what_the_spread_has_been(page):
         assert 'CLF5 / RBF5' in out and 'CLG7 / RBG7' in out
         assert 'MIDPOINT, TRADES' in out
         assert 'describe the level, not a trade' in out
-        # Asked again, never with refresh: only Load reads IBKR afresh.
+        # Asked again, never with refresh: only Load reads TT afresh.
         again = page.evaluate("() => window.__commands"
                               ".map(c => c.payload.refresh)")
         assert again and not any(again)
@@ -9136,9 +9024,9 @@ def test_the_algo_window_says_what_the_spread_has_been(page):
         assert rows.nth(0).locator('td').nth(1).text_content() == '21.00'
         # CONTROL: no history - the reason, and no table.
         page.evaluate(SPY_ON_COMMANDS, {
-            'ok': False, 'reason': 'leg B: IBKR lists no future RB'})
+            'ok': False, 'reason': 'leg B: TT lists no future RB'})
         win.locator('.aw-hist-run').click()
-        # Load reads IBKR afresh.
+        # Load reads TT afresh.
         assert page.evaluate(
             "() => window.__commands[0].payload.refresh") is True
         page.wait_for_function(
@@ -9205,14 +9093,14 @@ def test_the_scanner_window_ranks_what_is_stretched_and_builds_a_pair(page):
         assert '$1,250' in first and '$30' in first
         assert '6 · 5 won · $4,200' in first and 'worst −$900' in first
         assert 'WATCH' in rows.nth(1).text_content()
-        # The unscored row only with "show every spread", in IBKR's words.
+        # The unscored row only with "show every spread", in TT's words.
         assert 'No security definition' not in win.text_content()
         win.locator('.sc-all').check()
         assert 'G: 200 No security definition has been found' in \
             win.text_content()
         assert 'NOT SCORED' in win.text_content()
         text = win.text_content()
-        assert '52 request(s) to IBKR' in text and 'not a promise' in text
+        assert '52 request(s) to TT' in text and 'not a promise' in text
         asked = [c for c in page.evaluate('() => window.__commands')
                  if c['kind'] == 'spread_scan']
         assert asked and not asked[0]['payload']['refresh']
@@ -9224,7 +9112,7 @@ def test_the_scanner_window_ranks_what_is_stretched_and_builds_a_pair(page):
             timeout=WAIT)
         assert 'HOG7' in page.text_content('#picker')
         page.evaluate('() => window.NexusPicker.close()')
-        # (the picker's Pair check asks a server with no IBKR: 503)
+        # (the picker's Pair check asks a server with no TT: 503)
         page.errors.clear()
         # Scan now asks the engine with refresh.
         win.locator('.sc-run').click()
@@ -9289,3 +9177,182 @@ def test_the_algo_window_shows_beta_and_what_a_tenth_of_spread_is_worth(page):
     text = _algo_stats_text(page, {'k': None, 'qty': 3},
                             {'hedge_ratio': 0.0188})
     assert '0.10move—' in text.replace(' ', ''), text
+
+
+# --- W3: the P&L row, the unclaimed notice ------------------------------
+
+
+def test_control_a_real_disagreement_is_still_flagged_red(page):
+    """The control. The row exists to catch a genuine gap; a fix that
+    simply stopped reddening would remove the check entirely."""
+    try:
+        show_pnl_check(page, {'at': 1000.0, 'ours': 7.0, 'theirs': -21.0,
+                              'difference': 28.0, 'ours_net': 3.5,
+                              'basis': 'gross'})
+        page.wait_for_function(
+            "() => document.querySelectorAll('.monitor tr.mismatch')"
+            ".length > 0", timeout=WAIT)
+
+        assert '$28.00' in page.text_content('.monitor tr.mismatch')
+    finally:
+        page.evaluate(RELEASE_THE_SNAPSHOT)
+
+
+def test_the_pnl_row_reports_when_the_two_halves_were_read_together(page):
+    """Our total against MT5's own. Both come from the ENGINE now, from
+    one moment, and the row says when — so a figure a few seconds old is
+    never mistaken for live."""
+    try:
+        show_pnl_check(page, {'at': 996.0, 'ours': 7.0, 'theirs': 7.0,
+                              'difference': 0.0, 'ours_net': 3.5,
+                              'basis': 'gross'})
+        page.wait_for_function(
+            "() => document.querySelector('.monitor').textContent"
+            ".indexOf('read together') >= 0", timeout=WAIT)
+        text = page.text_content('.monitor')
+
+        assert 'read together 4s ago' in text
+        # Agreement is not a fault: the row must NOT be red.
+        assert page.locator('.monitor tr.mismatch').count() == 0, (
+            'two totals that agree were flagged as a disagreement')
+    finally:
+        page.evaluate(RELEASE_THE_SNAPSHOT)
+
+
+def test_the_row_says_it_compared_GROSS_and_shows_the_net_beside_it(page):
+    """MT5's own profit carries no commission, so the thing compared
+    against it must not carry commission either — and the row has to
+    SAY which of the two numbers it used, or a trader reading 'our
+    total' against the P&L on every other panel sees two figures that
+    differ and no reason why."""
+    try:
+        show_pnl_check(page, {'at': 1000.0, 'ours': 7.0, 'theirs': 7.0,
+                              'difference': 0.0, 'ours_net': -1.0,
+                              'basis': 'gross'})
+        page.wait_for_function(
+            "() => document.querySelector('.monitor').textContent"
+            ".indexOf('gross') >= 0", timeout=WAIT)
+        text = page.text_content('.monitor')
+
+        assert 'our total (gross)' in text
+        assert 'ours after commission' in text and '-$1.00' in text
+        assert page.locator('.monitor tr.mismatch').count() == 0, (
+            'the commission was compared and reported as a disagreement')
+    finally:
+        page.evaluate(RELEASE_THE_SNAPSHOT)
+
+
+def test_the_unclaimed_notice_is_one_line_and_the_table_is_where_it_acts(page):
+    """A position at the broker our book cannot explain is exactly the
+    one an automatic close must never touch, so it has to be said. A
+    wall of table across the top of the screen is not how to say it:
+    the line names the number, and the table lives with the buttons
+    that act on it."""
+    page.evaluate('() => { window.MT5Trader.state.dismissed = {}; }')
+    page.paths['publisher'].unclaimed = [
+        {'account': 'acct_a', 'ticket': 1326, 'symbol': 'GCZ6',
+         'side': 'BUY', 'volume': 0.01, 'price_open': 4631.84}]
+    page.paths['publisher'].publish()
+    page.wait_for_selector('#unclaimed-banner:not(.hidden)', timeout=WAIT)
+
+    text = page.text_content('#unclaimed-banner')
+    assert '1 position(s)' in text
+    assert 'Nothing is closed automatically' in text
+    assert 'GCZ6' not in text                     # the table is elsewhere
+    assert 'GCZ6' in page.get_attribute('#unclaimed-banner', 'title')
+
+    # Review opens the Reconciler, where the position and its Close it
+    # button are.
+    page.click('#unclaimed-banner .banner-open')
+    page.wait_for_selector('.monitor table.unclaimed', timeout=WAIT)
+    row = page.text_content('.monitor table.unclaimed')
+    assert 'GCZ6' in row and '1326' in row
+    assert page.locator('.monitor .close-unclaimed').count() == 1
+
+    # ...and the notice can be put away.
+    page.click('#unclaimed-banner .banner-close')
+    page.wait_for_selector('#unclaimed-banner.hidden', state='attached',
+                           timeout=WAIT)
+    page.paths['publisher'].unclaimed = None
+    page.paths['publisher'].publish()
+    page.evaluate("() => window.MT5Trader.closePanel('monitor:')")
+
+
+def test_an_unreadable_account_leaves_the_row_UNMEASURED(page):
+    """Unmeasured is not zero: an account that could not be read does
+    not make the difference nil, it makes it unknown."""
+    try:
+        show_pnl_check(page, {'at': 1000.0, 'ours': 7.0, 'theirs': None,
+                              'difference': None, 'ours_net': 3.5,
+                              'basis': 'gross'})
+        page.wait_for_function(
+            "() => document.querySelector('.monitor').textContent"
+            ".indexOf('nothing to reconcile') >= 0", timeout=WAIT)
+        text = page.text_content('.monitor')
+
+        assert 'unmeasured, not zero' in text
+        assert '$0.00' not in text.split('nothing to reconcile')[0][-120:]
+    finally:
+        page.evaluate(RELEASE_THE_SNAPSHOT)
+
+
+def show_pnl_check(page, check):
+    """Put one pnl_check row on the monitor and hold it there.
+
+    Two HELD polls first: a real /api/status already in flight when the
+    hold went on lands after it, replaces the snapshot, and takes the
+    row away with it.
+    """
+    page.evaluate(HOLD_THE_SNAPSHOT)
+    page.wait_for_function("() => window.__held >= 2", timeout=WAIT)
+    page.evaluate("""(check) => {
+        const UI = window.MT5Trader;
+        UI.state.snapshot.at = 1000.0;
+        UI.state.snapshot.pnl_check = check;
+        UI.state.open = [UI.panelId('monitor')];
+        UI.state.monitorTab = 'positions';
+        UI.render();
+    }""", check)
+
+
+def _history_source_text(page, sources):
+    """The Algo window's history-source line for a published block."""
+    open_ladder(page)
+    publisher = page.paths['publisher']
+    publisher.algo = 'ALGO'
+    publisher.algo_block = _algo_block(
+        history={'note': 'collecting', 'sources': sources})
+    try:
+        publisher.publish()
+        page.wait_for_selector('.window.algowin .aw-hsrc', timeout=WAIT)
+        page.evaluate('() => window.MT5Trader.render()')
+        return page.evaluate(
+            "() => [...document.querySelectorAll('.window.algowin .aw-hsrc,"
+            " .window.algowin .aw-hsrc-why')].map(n => n.textContent)"
+            ".join(' | ')")
+    finally:
+        publisher.algo = 'NONE'
+        publisher.algo_block = None
+        publisher.publish()
+        page.wait_for_function(
+            "() => !document.querySelector('.window.algowin')", timeout=WAIT)
+
+
+def test_the_algo_window_says_where_each_legs_history_came_from(page):
+    """TT first, IBKR where TT has none - each leg says which."""
+    text = _history_source_text(page, {
+        'a': {'source': 'IBKR MIDPOINT', 'note': None},
+        'b': {'source': 'TT', 'note': None}})
+    assert 'History from' in text
+    assert 'A IBKR MIDPOINT' in text and 'B TT' in text, text
+    assert 'B:' not in text                      # no why when there are bars
+
+
+def test_CONTROL_a_leg_with_no_history_says_why_in_words(page):
+    why = ('TT gives no price history, and IBKR history is off - set '
+           'IB_HISTORY=on in .env and log into IB Gateway, as for NEXUS IB')
+    text = _history_source_text(page, {
+        'a': {'source': None, 'note': why},
+        'b': {'source': None, 'note': why}})
+    assert 'A none' in text and 'B none' in text, text
+    assert 'IB_HISTORY=on' in text, text

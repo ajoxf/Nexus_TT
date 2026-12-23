@@ -1,13 +1,16 @@
-"""The IBKR price module against `fake_ib.py`: live prices, the feed's
-words for every IBKR code (each with a control), read-only connection,
-reconnect, line count, contract months and paced history."""
+"""NEXUS IB's IBKR module (`ib_feed.py`, the same file) against
+`fake_ib.py`. NEXUS TT uses it for HISTORY ONLY, where TT has none (see
+`ib_history.py`), but the file is NEXUS IB's and so are these tests:
+read-only connection, IBKR's words for each code, reconnect, contract
+months and paced history - each with a control."""
 
+import datetime
 import time
 
 import pytest
 
 from fake_ib import FakeGateway, FakeIB, gateway_feed
-from ibtrader import ib_feed
+from tttrader import ib_feed
 
 GC, SI, CL, HO, OLD = 1001, 1002, 2001, 2002, 9999
 
@@ -288,62 +291,6 @@ def test_a_pacing_message_from_ibkr_waits_and_asks_again(gateway, feed):
 
 # -- the desk on it ----------------------------------------------------------------
 
-def test_the_coordinator_makes_a_spread_from_two_ibkr_legs(gateway, feed,
-                                                          tmp_path):
-    from ibtrader.config import PairConfig, TraderConfig
-    from ibtrader.coordinator import Coordinator
-    from ibtrader.legs import LocalLeg
-    pair = PairConfig(f'{GC}|{SI}', leg_a={'account': 'ibkr',
-                                           'symbol': str(SI)},
-                      leg_b={'account': 'ibkr', 'symbol': str(GC)},
-                      hedge_ratio=80.0, hedge_ratio_for=f'{SI}|{GC}',
-                      increment=0.1)
-    config = TraderConfig(pairs={pair.key: pair})
-    config.accounts = {'ibkr': object()}
-    coordinator = Coordinator(config, {'ibkr': LocalLeg(feed)},
-                              status_path=str(tmp_path / 's.json'),
-                              sleep=lambda s: None)
-    coordinator.start()
-    assert pair.meta_b['local_symbol'] == 'GCG7'
-    assert pair.meta_a['contract_size'] == 5000.0
-    coordinator.poll_once()
-    md = coordinator.market[pair.key]
-    assert md is not None
-    mid_b, mid_a = 2650.05, 31.2025
-    assert md['mid_spread'] == pytest.approx(mid_b - 80.0 * mid_a)
-
-
-def test_a_refused_leg_is_said_on_the_ladder_in_ibkrs_words(gateway,
-                                                           tmp_path):
-    from ibtrader.config import PairConfig, TraderConfig
-    from ibtrader.coordinator import Coordinator
-    from ibtrader.legs import LocalLeg
-    gateway.refuse('NYMEX', 354)
-    gateway.quote(CL, 71.4, 71.41)
-    gateway.quote(HO, 2.28, 2.2801)
-    f = gateway_feed(gateway)
-    try:
-        pair = PairConfig(f'{CL}|{GC}', leg_a={'account': 'ibkr',
-                                               'symbol': str(CL)},
-                          leg_b={'account': 'ibkr', 'symbol': str(GC)},
-                          increment=0.1)
-        config = TraderConfig(pairs={pair.key: pair})
-        coordinator = Coordinator(config, {'ibkr': LocalLeg(f)},
-                                  status_path=str(tmp_path / 's.json'),
-                                  sleep=lambda s: None)
-        coordinator.start()
-        coordinator.poll_once()
-        assert wait_for(lambda: f.feed_state(str(CL))['state'] == 'REFUSED')
-        coordinator.poll_once()
-        reason = coordinator.snapshot()['pairs'][pair.key]['dark_reason']
-        assert 'subscription missing for NYMEX' in reason
-        assert 'leg A (CLF7)' in reason
-        # CONTROL: leg B is not named as the fault.
-        assert 'leg B' not in reason
-    finally:
-        f.shutdown()
-
-
 def test_the_fake_has_no_order_methods_to_reach_for():
     """If the feed ever reached for an order call it would fail here as
     well as in test_no_order_path."""
@@ -354,60 +301,14 @@ def test_the_fake_has_no_order_methods_to_reach_for():
 
 def _coordinator_with_lines(tmp_path, used, limit=100):
     from types import SimpleNamespace
-    from ibtrader.config import TraderConfig
-    from ibtrader.coordinator import Coordinator
+    from tttrader.config import TraderConfig
+    from tttrader.coordinator import Coordinator
     leg = SimpleNamespace(ping=lambda: True, line_count=lambda: (used, limit))
     config = TraderConfig()
     config.accounts = {'ibkr': object()}
     return Coordinator(config, {'ibkr': leg},
                        status_path=str(tmp_path / 's.json'),
                        sleep=lambda s: None)
-
-
-def test_the_line_limit_is_said_BEFORE_it_is_reached(tmp_path):
-    feed = _coordinator_with_lines(tmp_path, 85).feed_status()['ibkr']
-    assert 'close to the limit' in feed['lines_warning']
-    assert feed['word'] == 'CONNECTED'
-    full = _coordinator_with_lines(tmp_path, 100).feed_status()['ibkr']
-    assert 'limit is reached' in full['lines_warning']
-
-
-def test_CONTROL_lines_well_under_the_limit_say_nothing(tmp_path):
-    feed = _coordinator_with_lines(tmp_path, 12).feed_status()['ibkr']
-    assert feed['lines_warning'] is None and feed['lines'] == (12, 100)
-
-
-def test_test_finds_the_other_app_and_never_switches(gateway):
-    """Nothing on the configured port: the other app's defaults are
-    tried, and what answered is SAID - the setting is not changed."""
-    from ibtrader import diagnostics
-    from ibtrader.config import AccountConfig
-    account = AccountConfig('ibkr')
-    import os
-    os.environ['IB_APP'], os.environ['IB_PORT'] = 'TWS', ''
-    try:
-        checklist = diagnostics.Checklist()
-
-        def open_feed(acct):
-            from ibtrader.legs import LocalLeg
-            return LocalLeg(gateway_feed(gateway, port=acct.port))
-        found = diagnostics.check_ibkr(checklist, 'ibkr', account, open_feed,
-                                       probe=lambda h, p: p == 4001)
-        assert found['app'] == 'GATEWAY' and found['port'] == 4001
-        assert 'found IB Gateway on 4001' in found['text']
-        assert account.app == 'TWS'                     # never switched
-        assert not checklist.result()['ok']
-        # CONTROL: pointed at the right port it simply passes.
-        os.environ['IB_APP'] = 'GATEWAY'
-        good = diagnostics.Checklist()
-        assert diagnostics.check_ibkr(good, 'ibkr', account, open_feed,
-                                      probe=lambda h, p: False) is None
-        assert good.result()['ok']
-        assert any('answered on 127.0.0.1:4001' in c['message']
-                   for c in good.result()['checks'])
-    finally:
-        os.environ.pop('IB_APP', None)
-        os.environ.pop('IB_PORT', None)
 
 
 def test_a_calendar_combo_is_quoted_beside_the_outrights_implied_spread(
@@ -431,102 +332,6 @@ def test_a_calendar_combo_is_quoted_beside_the_outrights_implied_spread(
         assert q['implied_ask'] == pytest.approx(71.51 - 71.60)
         bag = [c for c in gateway.calls if c[:2] == ('reqMktData', 'BAG')]
         assert bag and bag[0][2] == (2011, 2012)
-    finally:
-        f.shutdown()
-
-
-def test_a_crack_combo_is_quoted_beside_both_legs(gateway):
-    """tools/bag_check.py --vs: IBKR's BAG for HO - CL beside both legs'
-    own bid / ask. A combo name IBKR refuses is said in IBKR's words and
-    the next is tried; the legs are read either way."""
-    gateway.add_future(3011, 'HO', 'HOF7', 'NYMEX', 42000, 0.0001,
-                       '20261231')
-    gateway.add_future(3012, 'CL', 'CLF7', 'NYMEX', 1000, 0.01, '20261221')
-    gateway.quote(3011, 2.3600, 2.3602)
-    gateway.quote(3012, 39.73, 39.74)
-    gateway.combo_prices[(3011, 3012)] = (59.33, 59.47)
-    gateway.combo_refused['HO.CL'] = (200, 'No security definition has '
-                                           'been found for the request')
-    f = gateway_feed(gateway)
-    try:
-        q = f.combo_quote(3011, 3012, ['HO.CL', 'HO'], wait=0.1)
-        assert q['ok'] and q['symbol'] == 'HO'
-        assert (q['combo_bid'], q['combo_ask']) == (59.33, 59.47)
-        assert q['tried'][0] == ('HO.CL', '200 No security definition has '
-                                          'been found for the request')
-        assert q['tried'][1] == ('HO', 'quoted')
-        assert q['buy'] == {'local_symbol': 'HOF7', 'bid': 2.36,
-                            'ask': 2.3602}
-        assert q['sell']['bid'] == 39.73 and q['sell']['ask'] == 39.74
-        bags = [c for c in gateway.calls if c[:2] == ('reqMktData', 'BAG')]
-        assert [c[3] for c in bags] == ['HO.CL', 'HO']
-        assert all(c[2] == (3011, 3012) for c in bags)
-    finally:
-        f.shutdown()
-    # The checker's sums: 42 x HO - CL, each side at its executable price.
-    import importlib.util
-    import os
-    spec = importlib.util.spec_from_file_location(
-        'bag_check', os.path.join(os.path.dirname(os.path.dirname(
-            os.path.abspath(__file__))), 'tools', 'bag_check.py'))
-    tool = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(tool)
-    lo, hi = tool.legs(q, 42.0)
-    assert lo == pytest.approx(42 * 2.36 - 39.74)
-    assert hi == pytest.approx(42 * 2.3602 - 39.73)
-    # CONTROL: a leg with no price gives no sum, never a made-up one.
-    assert tool.legs(dict(q, sell={'bid': None, 'ask': 39.74}), 42.0) == \
-        (None, None)
-
-
-def test_the_band_is_warm_at_start_from_ibkr_history(gateway, tmp_path):
-    """W3 filled the band from its exchange's history at once; here it is
-    IBKR's MIDPOINT bars of both legs, aligned on the bar's time and made
-    into the spread candle by candle with the pair's beta. Live warm-up
-    is still time WATCHED."""
-    from ibtrader.config import PairConfig, TraderConfig
-    from ibtrader.coordinator import Coordinator
-    from ibtrader.legs import LocalLeg
-    step = 900
-    now = (int(time.time()) // step) * step
-    start = now - 60 * step
-    gateway.bars[GC] = [{'date': start + i * step, 'open': 2600 + i,
-                         'high': 2600 + i, 'low': 2600 + i,
-                         'close': 2600.0 + i, 'volume': 1}
-                        for i in range(60)]
-    gateway.bars[SI] = [{'date': start + i * step, 'open': 30.0,
-                         'high': 30.0, 'low': 30.0, 'close': 30.0,
-                         'volume': 1} for i in range(0, 60, 1) if i != 7]
-    f = gateway_feed(gateway)
-    try:
-        pair = PairConfig(f'{SI}|{GC}', leg_a={'account': 'ibkr',
-                                               'symbol': str(SI)},
-                          leg_b={'account': 'ibkr', 'symbol': str(GC)},
-                          hedge_ratio=80.0, hedge_ratio_for=f'{SI}|{GC}',
-                          increment=0.1,
-                          algo_params={'timeframe_min': 15, 'length': 20})
-        config = TraderConfig(pairs={pair.key: pair})
-        coordinator = Coordinator(config, {'ibkr': LocalLeg(f)},
-                                  status_path=str(tmp_path / 's.json'),
-                                  sleep=lambda s: None)
-        coordinator.start()
-        assert coordinator.set_algo(pair.key, 'ALGO', 'SIGNALS')['ok']
-        coordinator.poll_once()
-        block = coordinator.algos.block(pair.key)
-        assert block['history']['state'] == 'done', block['history']
-        assert 'from IBKR' in block['history']['note']
-        candles = coordinator.algos.candles(pair.key)
-        closes = candles.closes()
-        # A bar only one leg has (SI's 8th) is DROPPED, never filled in.
-        buckets = sorted(candles.closed)
-        assert len(buckets) == 59
-        assert start + 7 * step not in buckets
-        assert closes[0] == pytest.approx(2600.0 - 80.0 * 30.0)
-        assert all(gateway.history_calls[i][3] == 'MIDPOINT'
-                   for i in range(2))
-        # CONTROL: the live warm-up is still time watched, not history.
-        assert block['filters']['warmup']['done'] is False or \
-            block['params'].get('warmup_min') == 0
     finally:
         f.shutdown()
 
@@ -566,7 +371,7 @@ def test_listing_months_asks_liquidity_of_the_near_ones_only(gateway, feed):
     tickers has been reached" for most of them on a live Gateway, in a
     line limit the engine's prices share. The near months are asked;
     the rest are unmeasured (None, shown "—"), never 0."""
-    from ibtrader import ib_feed
+    from tttrader import ib_feed
     ids = [CL, HO, GC, SI] * 5                       # 20 asks
     before = len([c for c in gateway.calls if c[0] == 'reqMktData'])
     out = feed.liquidity(ids, wait=0.0)
@@ -576,7 +381,7 @@ def test_listing_months_asks_liquidity_of_the_near_ones_only(gateway, feed):
 
 
 def test_CONTROL_a_far_month_is_unmeasured_not_zero(gateway, feed):
-    from ibtrader import ib_feed
+    from tttrader import ib_feed
     many = list(range(900000, 900000 + ib_feed.LIQUIDITY_MONTHS + 3))
     out = feed.liquidity(many, wait=0.0)
     far = out[many[-1]]
@@ -624,7 +429,10 @@ def test_all_months_lists_expired_contracts_and_a_control_does_not(gateway,
     assert why is None
     assert [r['local_symbol'] for r in rows] == ['CLF5', 'CLF7']
     # CONTROL: the picker's own list never offers an expired month.
-    live, _ = feed.contract_months('CL', 'NYMEX')
+    # "Today" is pinned: CLF7 itself last trades on 18 Dec 2026, and an
+    # unpinned date made this test fail from that day on.
+    live, _ = feed.contract_months('CL', 'NYMEX',
+                                   today=datetime.date(2026, 12, 1))
     assert [r['local_symbol'] for r in live] == ['CLF7']
 
 

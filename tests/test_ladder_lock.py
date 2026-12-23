@@ -14,7 +14,7 @@ for some other reason.
 
 import pytest
 
-from ibtrader.coordinator import Coordinator, ladder_rows, ladder_anchor
+from tttrader.coordinator import Coordinator, ladder_rows, ladder_anchor
 
 
 class Book:

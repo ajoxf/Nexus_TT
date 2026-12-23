@@ -1,22 +1,29 @@
-"""The Slippage tab's journal check, at EVERY hour of the day. Recorded
-fills are stamped in UTC; W3 shifted the window by an MT5 broker's clock,
-which on this desk moved it off today's fills for part of every day - and
-failed the start-up tests at those hours (seen at 13:33 UTC). The
-control: a fill from before the session is not counted."""
+"""The Slippage tab's journal check, at EVERY hour of the day.
+
+TT's fills are journalled on the BROKER's clock (the exchange's, US
+Central; `TTBroker.order_log`), and the window is shifted onto that
+clock as W3 does. A window left in UTC against broker-clock stamps
+missed the session's fills for part of every day - the start-up tests
+failed at those hours (seen at 13:33 UTC). The control: a fill from
+before the session is not counted."""
 
 import json
 import sqlite3
 
 import pytest
 
-from ibtrader import webapp as webapp_module
-from ibtrader.database import Store
-from ibtrader.webapp import create_app
+from tttrader import webapp as webapp_module
+from tttrader.database import Store
+from tttrader.webapp import create_app
 
 DAY = 86400
 
 
+OFFSET = -21600                       # US Central, standard time
+
+
 def _fill(db_path, deal, at):
+    """One of our fills at UTC `at`, stamped on the broker's clock."""
     with sqlite3.connect(db_path) as c:
         c.execute(
             """INSERT INTO fills (deal_id, account, order_id,
@@ -24,13 +31,13 @@ def _fill(db_path, deal, at):
                price, commission, swap, profit, fee, broker_time_ms,
                server_offset_s, seen_at, magic, is_ours, comment, pair_key,
                leg) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (deal, 'ibkr', 'REC-1', None, '1', 'buy', 'open', 'recorded',
-             1.0, 70.0, None, 0.0, None, None, int(at * 1000), 0, at, None,
-             1, 'RECORDED · touch', 'K', 'A'))
+            (deal, 'tt', '1', '7', '1', 'buy', 'open', 'market',
+             1.0, 70.0, None, None, None, None, int((at + OFFSET) * 1000),
+             OFFSET, at, 1, 1, 'nx7', 'K', 'A'))
 
 
 @pytest.mark.parametrize('hour', range(24))
-def test_a_fill_recorded_a_minute_ago_is_in_the_journal_check(
+def test_a_fill_a_minute_ago_is_in_the_journal_check(
         tmp_path, monkeypatch, hour):
     now = 1_800_000_000 - (1_800_000_000 % DAY) + hour * 3600 + 1800
     db = str(tmp_path / 'desk.db')
@@ -38,7 +45,7 @@ def test_a_fill_recorded_a_minute_ago_is_in_the_journal_check(
     _fill(db, 'now', now - 60)
     _fill(db, 'old', now - 2 * DAY)                       # CONTROL
     status = tmp_path / 's.json'
-    status.write_text(json.dumps({'broker_clock': {'offset_sec': -21600},
+    status.write_text(json.dumps({'broker_clock': {'offset_sec': OFFSET},
                                   'pairs': {}, 'accounts': {}}))
     config = tmp_path / 'config.json'
     config.write_text(json.dumps({'accounts': {}, 'pairs': {}}))

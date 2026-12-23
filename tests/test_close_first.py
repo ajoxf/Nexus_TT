@@ -17,8 +17,8 @@ trader named actually trades, there is nothing to close against.
 
 import pytest
 
-from ibtrader.book import Book, reduce_first
-from ibtrader.models import SpreadSide
+from tttrader.book import Book, reduce_first
+from tttrader.models import SpreadSide
 
 
 class Position:
@@ -194,7 +194,7 @@ def test_nothing_open_means_nothing_closed_and_the_click_opens_whole():
     assert ex.closed == []
 def test_the_market_click_reduces_before_it_opens():
     import inspect
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
 
     source = inspect.getsource(Coordinator._click)
     assert '_reduce_first' in source
@@ -207,7 +207,7 @@ def test_the_coordinator_and_the_quoter_share_ONE_implementation():
     """Two answers to "which tickets does this click cover" is two
     answers to reconcile the day they disagree, on a live book."""
     import inspect
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
 
     source = inspect.getsource(Coordinator._reduce_first)
     assert 'book_module.reduce_first' in source, (
@@ -303,7 +303,7 @@ def test_a_HALF_closed_position_says_NAKED_LEG_first():
 
 def test_the_market_click_REFUSES_to_open_after_a_failed_close():
     import inspect
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
 
     source = inspect.getsource(Coordinator._click)
     assert 'failure' in source
@@ -326,34 +326,32 @@ def test_the_market_click_REFUSES_to_open_after_a_failed_close():
 # Closing after the fact cannot fix that, because by then the broker
 # has already opened the position. A resting order that reduces has to
 # be a CLOSING order from the moment it is placed: `quoter.arm` builds
-# one carrying position=<ticket>, so reaching it RECORDS the close of
-# that ticket (both legs, `_work_closing`) rather than a second entry.
+# one carrying position=<ticket>, so executing it CLOSES that ticket
+# rather than opening a second, and the fill lands in
+# `_on_closing_fill`, which closes the other leg by ticket too.
 
 def test_the_fill_path_no_longer_opens_and_then_closes():
     """The mechanism that produced the reported fills is GONE. Two ways
     to reduce one position is a double close."""
     import inspect
-    from ibtrader.quoter import Quoter
+    from tttrader.quoter import Quoter
 
     assert not hasattr(Quoter, '_reduce_after_fill'), (
         'the open-then-close mechanism is still there')
-    assert not hasattr(Quoter, '_on_fill'), (
-        'a fill path is back: nothing fills here, a level is RECORDED')
-    # Code only: the path an ENTRY level takes when it is reached
-    # records the entry and nothing else. Reducing is decided at the
-    # click (`arm`), never after the entry is booked.
-    code = '\n'.join(line.split('#')[0] for line in
-                     inspect.getsource(Quoter._work_trigger).splitlines())
-    assert 'market_entry' in code
+    # Code only. The comment in `_on_fill` explains at length why it
+    # does NOT reduce, and matching prose would fail on the very
+    # comment that documents the fix.
+    code = '\n'.join(line.split('#')[0]
+                     for line in inspect.getsource(Quoter._on_fill).splitlines())
     assert '_reduce_after_fill' not in code
     assert 'reduce_first' not in code
     assert 'close_position' not in code, (
-        'an entry level still closes after it records')
+        '_on_fill still reaches the broker to close after a fill')
 
 
 def test_a_reducing_click_rests_a_CLOSING_order_not_an_opening_one():
     import inspect
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
 
     source = inspect.getsource(Coordinator._rest_reducing_orders)
     # arm() is the only thing that sets position_id, which is what
@@ -367,7 +365,7 @@ def test_both_resting_paths_reduce_before_they_open():
     """A LIMIT click and a MARKET click away from the touch both rest.
     Both must reduce; only one used to."""
     import inspect
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
 
     source = inspect.getsource(Coordinator._click)
     assert source.count('_rest_reducing_orders') == 2, (
@@ -381,7 +379,7 @@ def test_a_click_that_fully_covers_opens_NOTHING():
     """SELL 1 then BUY 1 must leave the book with no new opening order
     at all — that is the difference between flat and flipped."""
     import inspect
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
 
     source = inspect.getsource(Coordinator._click)
     # The early return on a fully-covered click, on both paths.
@@ -403,7 +401,7 @@ def test_the_trader_s_level_beats_an_armed_target():
     between a ladder that can be scaled out of and one that cannot.
     """
     import inspect
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
 
     source = inspect.getsource(Coordinator._rest_reducing_orders)
     assert 'auto_armed_for' in source and 'disarm_auto' in source
@@ -416,21 +414,15 @@ def test_arm_really_marks_the_order_as_CLOSING():
     a closing order, and a closing group rests NOTHING at the broker —
     it is a level this system watches and closes by ticket at."""
     import inspect
-    from ibtrader.quoter import Quoter, QuoteGroup
+    from tttrader.quoter import Quoter, QuoteGroup
 
     assert 'position_id=position.position_id' in inspect.getsource(Quoter.arm)
     assert 'self.position_id is not None' in inspect.getsource(
         QuoteGroup.closing.fget)
     work = inspect.getsource(Quoter.work)
-    # A closing group is dispatched BEFORE the entry path is considered,
-    # and goes to the path that closes its position by ticket.
-    assert work.index('group.closing') < work.index('_work_trigger')
-    assert work.index('_work_closing') < work.index('_work_trigger')
-    closing = inspect.getsource(Quoter._work_closing)
-    assert 'self.book.position(group.position_id)' in closing
-    assert 'close_position' in closing
-    # ...and never reaches the entry recording.
-    assert 'market_entry' not in closing
+    assert work.index('group.closing') < work.index('_check_fill')
+    # A closing group must never reach the pending machinery.
+    assert 'closing' not in inspect.getsource(Quoter._rest_or_repeg)
 
 
 # -- a trader's close is NOT automation -------------------------------
@@ -448,7 +440,7 @@ def test_arm_really_marks_the_order_as_CLOSING():
 # have an order working to get out, and there is nothing at the broker.
 
 def test_a_closing_order_records_WHO_armed_it():
-    from ibtrader.models import SyntheticOrder, OrderType, TimeInForce
+    from tttrader.models import SyntheticOrder, OrderType, TimeInForce
 
     auto = SyntheticOrder('P', 'BUY', 1.0, 1.0, OrderType.LIMIT,
                           TimeInForce.DAY, position_id='POS1',
@@ -462,8 +454,8 @@ def test_a_closing_order_records_WHO_armed_it():
 
 
 def test_the_switch_pulls_ONLY_what_automation_armed():
-    from ibtrader.book import Book
-    from ibtrader.models import OrderType, TimeInForce
+    from tttrader.book import Book
+    from tttrader.models import OrderType, TimeInForce
 
     class P:
         key = 'P'
@@ -486,7 +478,7 @@ def test_the_switch_pulls_ONLY_what_automation_armed():
 
 def test_the_reducing_click_arms_as_the_TRADER_not_automation():
     import inspect
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
 
     source = inspect.getsource(Coordinator._rest_reducing_orders)
     assert 'auto=False' in source, (
@@ -497,8 +489,8 @@ def test_nothing_arms_as_automation_any_more():
     """AutoRouting has been removed: `arm` defaults to the trader, and
     no caller in the engine asks for automation."""
     import inspect
-    from ibtrader.quoter import Quoter
-    from ibtrader import coordinator as coordinator_module
+    from tttrader.quoter import Quoter
+    from tttrader import coordinator as coordinator_module
 
     assert 'auto=False' in str(inspect.signature(Quoter.arm))
     assert 'auto=True' not in inspect.getsource(coordinator_module)
@@ -509,7 +501,7 @@ def test_the_tidy_up_pulls_everything_for_a_gone_position_and_only_leftovers_oth
     trader's included — because one left behind fills and opens a naked
     position. For a live position only AutoRouting's leftovers go."""
     import inspect
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
 
     source = inspect.getsource(Coordinator.tidy_closing_orders)
     orphan, leftovers = source.split('AutoRouting has been removed')[0], source

@@ -10,12 +10,14 @@ import time
 
 import pytest
 
-from ibtrader import config as cfg
-from ibtrader import edge, longtest
-from ibtrader.coordinator import Coordinator
-from ibtrader.legs import LocalLeg
-from ibtrader.simfeed import SimFeed
-from ibtrader.webapp import create_app
+from tttrader import config as cfg
+from tttrader import edge, longtest
+from tttrader.coordinator import Coordinator
+from tttrader.legs import LocalLeg
+from tttrader.simfeed import SimFeed
+from tttrader.tt_broker import TTBroker
+from tttrader.tt_sim import SimTT
+from tttrader.webapp import create_app
 
 
 @pytest.fixture
@@ -38,8 +40,9 @@ def desk(tmp_path):
         'name': 'HO CL'}).get_json()
     assert body['ok'], body
     config = cfg.TraderConfig.from_file(str(path))
-    sim = SimFeed(config.accounts['sim'])
-    leg = LocalLeg(sim)
+    sim = SimTT(config.accounts['sim'])
+    leg = LocalLeg(TTBroker(config.accounts['sim'], sim,
+                            ledger_path=str(tmp_path)))
     assert leg.connect()
     coordinator = Coordinator(config, {'sim': leg},
                               status_path=str(tmp_path / 'st.json'),

@@ -1,12 +1,13 @@
-"""§4A against fake_ib: selecting instruments and building a pair. A
+"""§4A against a fake TT behind the bridge: selecting instruments and
+building a pair. A
 wrong contract does not fail loudly - so every trap gets a test and a
 control."""
 
 import pytest
 
-from fake_ib import FakeGateway, gateway_feed
-from ibtrader import catalogue, pairbuild, pairstats
-from ibtrader.legs import LocalLeg
+from fake_tt import FakeTT, tt_feed
+from tttrader import catalogue, pairbuild, pairstats
+from tttrader.legs import LocalLeg
 
 GC, MGC, SI, CL, HO, BRL, CLG, CLH, OLD = (1001, 1002, 1003, 2001, 2002,
                                            3001, 2011, 2012, 1099)
@@ -26,7 +27,7 @@ def bars(base, slope, n=200, start=1_800_000_000, step=900, wiggle=0.0):
 
 @pytest.fixture
 def gateway():
-    gw = FakeGateway()
+    gw = FakeTT()
     gw.add_future(GC, 'GC', 'GCG7', 'COMEX', 100, 0.10, '20270224',
                   hours=HOURS)
     gw.add_future(MGC, 'MGC', 'MGCG7', 'COMEX', 10, 0.10, '20270224',
@@ -58,7 +59,7 @@ def gateway():
 
 @pytest.fixture
 def leg(gateway):
-    feed = gateway_feed(gateway)
+    feed = tt_feed(gateway)
     yield LocalLeg(feed)
     feed.shutdown()
 
@@ -96,13 +97,13 @@ def test_CONTROL_two_full_size_legs_show_no_multiplier_warning(leg):
 
 # -- a missing subscription -------------------------------------------------
 
-def test_a_leg_on_a_refused_exchange_cannot_be_saved_in_ibkrs_words(gateway):
-    gateway.refuse('NYMEX', 354)
-    feed = gateway_feed(gateway)
+def test_a_leg_on_a_refused_exchange_cannot_be_saved_in_tts_words(gateway):
+    gateway.refuse('NYMEX')
+    feed = tt_feed(gateway)
     try:
         result = check(LocalLeg(feed), CLG, CLH)
         assert not result['ok']
-        assert any('subscription missing for NYMEX' in r
+        assert any('no market data permission for NYMEX' in r
                    for r in result['refusals'])
         config, why = pairbuild.pair_config(result)
         assert config is None and 'NYMEX' in why
@@ -262,7 +263,7 @@ def test_CONTROL_a_pair_the_market_does_not_define_picks_from_history(leg):
 def test_the_oil_spreads_are_the_markets_own(a, b, leg_b, scale, name):
     """WTI - Brent and the RBOB - Brent crack, as the market quotes them:
     which leg is bought, 1 : 1, and RB read x 42 into $/bbl. ICE Brent is
-    found by IBKR's trading class (COIL) as well as its code (BRN)."""
+    found by TT's trading class (COIL) as well as its code (BRN)."""
     row = catalogue.recognised_spread(a, b)
     assert row['leg_b'] == leg_b and row['ratio'] == (1, 1)
     assert row['market_name'] == name
@@ -286,7 +287,7 @@ def test_ice_brent_is_asked_for_as_COIL_on_IPE():
 
 
 def test_london_hours_are_read_on_londons_clock():
-    from ibtrader import hours
+    from tttrader import hours
     sessions = hours.parse('20261202:0100-20261202:2300', 'GB-Eire')
     start, end = sessions[0]
     assert start.utcoffset().total_seconds() == 0          # GMT in winter

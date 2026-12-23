@@ -17,8 +17,8 @@ Neither was checked anywhere. Both are cheap to check and impossible to
 notice, which is the worst combination a number can have.
 """
 
-from ibtrader import diagnostics
-from ibtrader.diagnostics import FAIL, PASS, WARN
+from tttrader import diagnostics
+from tttrader.diagnostics import FAIL, PASS, WARN
 
 
 def symbol(**over):
@@ -127,8 +127,8 @@ def test_the_same_currency_as_the_account_is_not_warned_about():
     assert currency_check(checklist)['status'] == PASS
 
 
-def test_usdt_legs_on_an_ibkr_account_shown_in_usd_are_not_warned_about():
-    """IBKR states every account's equity in USD. A USDT ladder beside it
+def test_usdt_legs_on_a_TT_account_shown_in_usd_are_not_warned_about():
+    """TT states every account's equity in USD. A USDT ladder beside it
     is the same money to within the peg - a warning there is noise a
     trader learns to ignore."""
     checklist = diagnostics.Checklist()
@@ -159,18 +159,18 @@ def test_a_stale_beta_names_the_beta_to_take_and_the_button():
                currency='USDT'))
     spread = [c for c in checklist.checks if c['name'] == 'Spread'][0]
     assert spread['status'] == FAIL
-    assert 'Read both legs from IBKR' in spread['fix'][0]
+    assert 'Read both legs from TT' in spread['fix'][0]
     assert '0.028' in spread['fix'][0]
 
 
-def test_the_example_config_is_an_ibkr_source_and_no_typed_pair():
-    """config.example.json ships IBKR as the price source and NO pair:
-    contracts are picked from IBKR, never typed - a pair in the example
+def test_the_example_config_is_a_TT_account_and_no_typed_pair():
+    """config.example.json ships TT as the price source and NO pair:
+    contracts are picked from TT, never typed - a pair in the example
     would be a conId nobody checked. Its fees are a placeholder, not 0."""
     import json, os
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     raw = json.load(open(os.path.join(here, 'config.example.json')))
-    assert raw['accounts'] == {'ibkr': {'exchange': 'IBKR'}}
+    assert raw['accounts'] == {'tt': {'exchange': 'TT'}}
     assert raw['pairs'] == {}
     assert raw['settings']['COMMISSION_PER_LOT_A'] > 0
 

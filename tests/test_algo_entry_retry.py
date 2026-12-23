@@ -16,8 +16,8 @@ import types
 
 import pytest
 
-from ibtrader import algo
-from ibtrader.algodesk import AlgoDesk
+from tttrader import algo
+from tttrader.algodesk import AlgoDesk
 
 from test_algo_signal import feed
 

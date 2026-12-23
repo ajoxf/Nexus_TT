@@ -22,8 +22,8 @@ import logging
 
 import pytest
 
-from ibtrader.coordinator import Coordinator
-from ibtrader.models import SpreadSide
+from tttrader.coordinator import Coordinator
+from tttrader.models import SpreadSide
 
 
 @pytest.fixture
@@ -108,31 +108,18 @@ def test_a_PART_close_does_not_shrink_the_remainder(engine, pair, legs,
 
 
 def test_a_close_that_does_not_go_through_keeps_the_remainder_too(
-        engine, pair, legs, gold_symbols, monkeypatch):
-    """The other way a close falls short: the recorder refuses it (the
-    shape it answers a close it cannot book with - a piece too small
-    for a leg's whole contracts, say). Nothing is recorded, the
+        engine, pair, legs, gold_symbols):
+    """The other way a close falls short: the broker refuses a leg. The
     position stays open, the level stays armed, and the 2 waits."""
     coordinator = engine
-    position = short_ten(coordinator, pair)
+    short_ten(coordinator, pair)
     level = buy_twelve_away(coordinator, pair)
+    legs['acct_b'].broker.fail_closes.add('GC1226')
 
-    def refused(pair_, position_, md=None, **kw):
-        return {'ok': False, 'refused': True, 'legs': {},
-                'reason': 'futures close in whole contracts'}
-
-    monkeypatch.setattr(coordinator.executor, 'close_position', refused)
     reach(coordinator, pair, gold_symbols, level)
 
-    group = group_of(coordinator, pair)
-    assert group.open_after == pytest.approx(2.0)
-    assert group.position_id == position.position_id
-    assert 'whole contracts' in (group.reason or '')
-    assert coordinator.book.positions(pair.key) == [position]
-    assert position.is_open
-    # Nothing opened: the 2 is still waiting on the close.
-    assert [o for o in coordinator.book.orders(pair.key)
-            if o.position_id is None] == []
+    assert group_of(coordinator, pair).open_after == pytest.approx(2.0)
+    assert coordinator.book.positions(pair.key)[0].is_open
 
 
 def test_CONTROL_the_remainder_opens_at_its_typed_size_when_the_close_lands(

@@ -2,8 +2,8 @@
 
 import pytest
 
-from ibtrader.models import SpreadSide
-from ibtrader.spread import (closing_prices, compute_spread,
+from tttrader.models import SpreadSide
+from tttrader.spread import (closing_prices, compute_spread,
                               executable_spread)
 
 

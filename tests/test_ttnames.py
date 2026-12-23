@@ -1,13 +1,13 @@
 """A TT spread's name read as the two legs of a pair: which product is
-bought (leg B), which month, and the contracts IBKR lists for them."""
+bought (leg B), which month, and the contracts TT lists for them."""
 
 import json
 
 import pytest
 
-from ibtrader import ttnames
-from ibtrader.simfeed import SimFeed
-from ibtrader.webapp import create_app
+from tttrader import ttnames
+from tttrader.simfeed import SimFeed
+from tttrader.webapp import create_app
 
 
 @pytest.mark.parametrize('text, kind, b, a', [
@@ -49,7 +49,7 @@ def test_a_row_without_a_contract_month_is_matched_on_its_symbol():
     rows = [{'local_symbol': 'CLG6'}, {'local_symbol': 'CLG7'}]
     assert ttnames.pick(rows, '202702')['local_symbol'] == 'CLG7'
     # CONTROL: a row that HAS a contract month is never read off its
-    # symbol - IBKR's month is the one that counts.
+    # symbol - TT's month is the one that counts.
     rows = [{'local_symbol': 'CLG7', 'contract_month': '202612'}]
     assert ttnames.pick(rows, '202702') is None
 
@@ -103,7 +103,7 @@ def test_an_inter_product_puts_the_first_product_on_b(client):
 def test_a_month_ibkr_does_not_list_is_said_in_words(client):
     body = client.get('/api/tt_spread?q=Feb39 RB-CL Crack')
     assert body.status_code == 404
-    assert body.get_json()['error'] == 'IBKR lists no RB contract for Feb39'
+    assert body.get_json()['error'] == 'TT lists no RB contract for Feb39'
 
 
 def test_an_unknown_product_is_said_in_words(client):
@@ -119,7 +119,7 @@ def test_an_unreadable_name_is_refused_before_ibkr_is_asked(client):
 
 
 def test_coffee_is_in_the_picker_from_ice_and_nymex(client):
-    from ibtrader import catalogue
+    from tttrader import catalogue
     found = {p['code']: p for p in client.get(
         '/api/catalogue?q=coffee').get_json()['products']}
     assert found['KC']['exchange'] == 'NYBOT'      # ICE Futures US
@@ -154,7 +154,7 @@ def test_wheat_livestock_and_base_metals_are_in_the_picker(
 
 
 def test_kc_minus_chicago_wheat_puts_kc_on_the_bought_leg(client):
-    from ibtrader import catalogue
+    from tttrader import catalogue
     row = catalogue.recognised_spread('KE', 'ZW')
     assert row['leg_b'] == 'KE' and row['ratio'] == (1, 1)
     month = months_of(client.feed, 'KE')[0]
@@ -165,7 +165,7 @@ def test_kc_minus_chicago_wheat_puts_kc_on_the_bought_leg(client):
 
 
 def test_micro_copper_is_known_as_a_tenth_of_hg():
-    from ibtrader import catalogue
+    from tttrader import catalogue
     assert catalogue.full_size_of('MHG') == 'HG'
     # CONTROL: the full size is its own.
     assert catalogue.full_size_of('HG') == 'HG'
@@ -176,20 +176,20 @@ def test_lme_metals_come_from_ibkrs_otc_book(client, code):
     found = {p['code']: p for p in client.get(
         '/api/catalogue?q=lme').get_json()['products']}
     assert found[code]['exchange'] == 'LMEOTC'
-    assert 'IBKR OTC' in found[code]['name']     # never passed off as LME
+    assert 'TT OTC' in found[code]['name']     # never passed off as LME
     body = client.get('/api/contracts?symbol=' + code).get_json()
     assert body['ok'] and body['months'], body
 
 
 def test_lme_zinc_is_not_soybeans():
-    from ibtrader import catalogue
+    from tttrader import catalogue
     assert catalogue.product('ZSLME')['exchange'] == 'LMEOTC'
     # CONTROL: ZS is still CBOT soybeans.
     assert catalogue.product('ZS')['exchange'] == 'CBOT'
 
 
 def test_comex_minus_lme_copper_is_quoted_in_dollars_a_tonne(client):
-    from ibtrader import catalogue
+    from tttrader import catalogue
     row = catalogue.recognised_spread('HG', 'CA')
     assert row['leg_b'] == 'HG' and row['basis'] == 'OUTRIGHT'
     assert row['quote_scale'] == {'HG': 2204.62}
@@ -213,7 +213,7 @@ def test_cash_settled_henry_hub_is_in_the_picker(client, code):
 
 
 def test_a_henry_hub_calendar_is_a_recognised_spread(client):
-    from ibtrader import catalogue
+    from tttrader import catalogue
     assert catalogue.recognised_spread('HH', 'HH')['basis'] == 'SPREAD_RATE'
     front, back = sorted(c['contract_month'] for c in
                          client.feed.contracts.values()
@@ -225,7 +225,7 @@ def test_a_henry_hub_calendar_is_a_recognised_spread(client):
 
 
 def test_the_small_henry_hub_contracts_are_sized_against_hh():
-    from ibtrader import catalogue
+    from tttrader import catalogue
     assert catalogue.micro_against_full('NN', 'HH') == ('NN', 'HH')
     assert catalogue.micro_against_full('HH', 'MNG') == ('MNG', 'HH')
     # CONTROL: two HH months are not a micro against a full size.

@@ -16,11 +16,11 @@ import json
 
 import pytest
 
-from ibtrader import algo
-from ibtrader.commands import CommandRunner
-from ibtrader.coordinator import Coordinator
-from ibtrader.database import Store
-from ibtrader.models import OrderType, SpreadPosition, SpreadSide
+from tttrader import algo
+from tttrader.commands import CommandRunner
+from tttrader.coordinator import Coordinator
+from tttrader.database import Store
+from tttrader.models import OrderType, SpreadPosition, SpreadSide
 
 T0 = 1_800_000_450.0                     # half way into a 15-minute candle
 OFFSET = 3 * 3600                        # both fake brokers run at UTC+3
@@ -45,6 +45,14 @@ QUIET = {'cutoff_buffer_min': 0, 'confirm_ticks': 1, 'max_entry_z': 0,
          'warmup_min': 0,
          # Re-entry and the trend filter: test_algo_protections.
          'reentry_on': False, 'trend_on': False}
+
+
+def enter_margin(pair, a=3000.0, b=2000.0):
+    """The trader types each leg's outright margin per contract: at
+    0.1 lots a leg, one Qty ties up 300 + 200."""
+    pair.margin = {'a': {'initial': a}, 'b': {'initial': b},
+                   'basis': 'OUTRIGHT', 'source': 'Orient',
+                   'confirmed': True}
 
 
 def give_history(legs, count=40):
@@ -73,14 +81,6 @@ def engine(config, legs, store=None, clock=None):
 
 def block(coordinator, pair):
     return coordinator.snapshot()['pairs'][pair.key]['algo_block']
-
-
-def enter_margin(pair, a=3000.0, b=2000.0):
-    """The trader types each leg's outright margin per contract: at
-    0.1 lots a leg, one Qty ties up 300 + 200."""
-    pair.margin = {'a': {'initial': a}, 'b': {'initial': b},
-                   'basis': 'OUTRIGHT', 'source': 'Orient',
-                   'confirmed': True}
 
 
 def nothing_sent(legs):
@@ -164,25 +164,10 @@ def test_a_signal_is_RECORDED_and_nothing_is_sent(config, pair, legs,
     assert event['detail']['action'] == 'ENTER'
     assert event['detail']['side'] == 'SELL'
     assert event['detail']['mode'] == 'SIGNALS'
-    assert store.events('algo_order') == []
     assert body['recent'][0]['action'] == 'ENTER'
-    alert = body['signal_alert']
-    assert alert['kind'] == 'ENTRY' and alert['side'] == 'SELL'
-    assert alert['recorded'] is None and alert['tt']
-    # The whole promise: a signal, and not one request at either broker,
-    # and nothing recorded until the trader says so.
+    # The whole promise: a signal, and not one request at either broker.
     assert nothing_sent(legs)
     assert coordinator.book.positions(pair.key) == []
-
-    # The control: the trader's "Record it" records it - and only then.
-    answer = coordinator.record_signal(pair.key, alert['id'])
-    assert answer['ok'], answer
-    [position] = coordinator.book.positions(pair.key)
-    assert position.position_id == answer['position_id']
-    assert position.source == 'ALGO'
-    assert block(coordinator, pair)['signal_alert']['recorded'] == \
-        position.position_id
-    assert nothing_sent(legs)
 
 
 def test_an_exit_is_signalled_on_the_traders_REAL_position(config, pair,
@@ -217,14 +202,8 @@ def test_an_exit_is_signalled_on_the_traders_REAL_position(config, pair,
     [event] = [e for e in store.events('algo_signal')
                if e['detail']['action'] == 'EXIT']
     assert event['detail']['position_id'] == held.position_id
-    # SIGNALS: the exit RECORDS the close of the position, by its
-    # ticket, and says it for TT - nothing is sent anywhere.
-    [outcome] = store.events('algo_exit_recorded')
-    assert outcome['detail']['position_id'] == held.position_id
-    assert outcome['detail']['ok'] is True
-    assert not held.is_open
-    alert = body['signal_alert']
-    assert alert['kind'] == 'EXIT' and alert['tt']
+    # Signalled, not done: the position is still on, nothing was sent.
+    assert held.is_open
     assert (len(legs['acct_a'].broker.sent),
             len(legs['acct_b'].broker.sent)) == sent_before
 
@@ -249,11 +228,11 @@ def test_a_restart_comes_back_OFF_with_its_candles_kept(config, pair, legs,
     assert block(second, pair)['ready'] is True
 
 
-def test_a_click_is_REFUSED_with_the_algo_on_and_signalling(config, pair,
-                                                            legs):
-    """W3's "Algo or Manual, never both": with the Algo on (SIGNALS) the
-    ladder is greyed and a click records nothing; with it off (the
-    control) the same click goes through."""
+def test_a_click_is_IDENTICAL_with_the_algo_on_and_signalling(config, pair,
+                                                              legs):
+    """Manual trading stays exactly as it was. The same click with the
+    Algo off and then on, shouting SELL — indistinguishable at the
+    broker."""
     give_history(legs)
     pair.algo_params = dict(QUIET)
     pair.order_type = OrderType.MARKET
@@ -273,41 +252,21 @@ def test_a_click_is_REFUSED_with_the_algo_on_and_signalling(config, pair,
                 + legs['acct_b'].broker.sent]
         for entry in sent:
             entry.pop('comment', None)          # carries a unique id
-        return answer, sent
+        return answer.get('ok'), sent
 
-    on, sent_on = click_once(True)
-    assert on['ok'] is False and 'the Algo is on (SIGNALS)' in on['reason']
-    assert sent_on == []
-    off, _ = click_once(False)
-    assert 'the Algo is on' not in str(off.get('reason'))
+    assert click_once(False) == click_once(True)
 
 
-def test_LIVE_is_refused_in_words_confirmed_or_not(config, pair, legs,
-                                                  tmp_path):
-    """This desk never trades: a mode that would is refused, in words,
-    however it is asked for - and the refusal is in the audit trail."""
-    store = Store(str(tmp_path / 'trader.db'))
-    coordinator = engine(config, legs, store=store)
-    for confirmed in (False, True):
-        answer = coordinator.algos.turn_on(pair, mode='LIVE',
-                                           confirmed=confirmed)
-        assert answer['ok'] is False and 'never trades' in answer['reason']
-        assert coordinator.algos.is_on(pair.key) is False
-    answer = coordinator.set_algo(pair.key, 'ALGO', mode='LIVE',
-                                  confirmed=True)
-    assert answer['ok'] is False and 'never trades' in answer['reason']
+def test_LIVE_is_never_implied_it_has_to_be_confirmed(config, pair, legs):
+    coordinator = engine(config, legs)
+    answer = coordinator.algos.turn_on(pair, mode='LIVE')
+    assert answer['ok'] is False and 'confirmed' in answer['reason']
     assert coordinator.algos.is_on(pair.key) is False
-    [switch] = store.events('algo_switch')
-    assert switch['detail']['ok'] is False
-    # The control: SIGNALS is accepted - and W3's DRY_RUN means it.
-    assert coordinator.set_algo(pair.key, 'ALGO', mode='SIGNALS')['ok']
-    assert coordinator.algos.mode(pair.key) == algo.SIGNALS
-    coordinator.algos.turn_off(pair.key)
-    assert coordinator.algos.turn_on(pair, mode='DRY_RUN')['ok']
-    assert coordinator.algos.mode(pair.key) == 'SIGNALS'
-    # On, it greys the ladder (no NEW manual record); off, it does not.
-    assert 'SIGNALS' in coordinator.algos.manual_order_refusal(pair.key)
-    coordinator.algos.turn_off(pair.key)
+    # The control: confirmed, it goes LIVE.
+    assert coordinator.algos.turn_on(pair, mode='LIVE', confirmed=True)['ok']
+    assert coordinator.algos.mode(pair.key) == 'LIVE'
+    # And a dry run never takes the ladder from the trader.
+    coordinator.algos.turn_on(pair, mode='DRY_RUN')
     assert coordinator.algos.manual_order_refusal(pair.key) is None
 
 
@@ -352,7 +311,7 @@ def test_new_settings_restart_the_band_on_the_new_candle(config, pair, legs):
 
 
 def test_every_position_is_MANUAL_and_says_so_after_a_restart(tmp_path):
-    from ibtrader.models import MANUAL
+    from tttrader.models import MANUAL
     position = SpreadPosition('P', 'BUY', 1.0, None, None, 1.0, 'MARKET',
                               100.0)
     assert position.source == MANUAL
@@ -367,7 +326,7 @@ def test_every_position_is_MANUAL_and_says_so_after_a_restart(tmp_path):
 
 @pytest.fixture
 def web(tmp_path):
-    from ibtrader.webapp import create_app
+    from tttrader.webapp import create_app
     paths = {name: str(tmp_path / name) for name in
              ('status.json', 'commands.jsonl', 'results.json', 'config.json',
               'trader.db')}
@@ -403,22 +362,6 @@ def test_the_algo_switch_is_never_written_to_the_config(web):
         saved = json.load(f)['pairs']['A|B']
     assert saved.get('algo') != 'ALGO'
     assert saved['algo_window'] is True
-
-
-def test_a_setting_for_a_deleted_pair_does_not_bring_it_back(web):
-    """A deleted pair's window, still open, saves its setting as it
-    closes: that must not recreate the pair as an empty one, no legs."""
-    client, paths = web
-    answer = client.post('/api/pairs/GONE|X', json={'algo_window': False})
-    assert answer.status_code == 404
-    assert 'no pair GONE|X' in answer.get_json()['error']
-    with open(paths['config.json'], encoding='utf-8') as f:
-        assert 'GONE|X' not in json.load(f)['pairs']
-    # CONTROL: the same setting for a pair that IS there is saved.
-    assert client.post('/api/pairs/A|B', json={
-        'algo_window': False}).status_code == 200
-    with open(paths['config.json'], encoding='utf-8') as f:
-        assert json.load(f)['pairs']['A|B']['algo_window'] is False
 
 
 def test_the_signals_export_as_csv_with_blanks_not_zeros(web):
@@ -499,3 +442,19 @@ def test_a_new_entrys_stop_is_shown_beside_its_target(config, pair, legs):
     body = row['algo_block']
     assert body['sl_buy'] < row['exit']['break_even_buy']
     assert body['sl_sell'] > row['exit']['break_even_sell']
+
+
+def test_a_setting_for_a_deleted_pair_does_not_bring_it_back(web):
+    """A deleted pair's window, still open, saves its setting as it
+    closes: that must not recreate the pair as an empty one, no legs."""
+    client, paths = web
+    answer = client.post('/api/pairs/GONE|X', json={'algo_window': False})
+    assert answer.status_code == 404
+    assert 'no pair GONE|X' in answer.get_json()['error']
+    with open(paths['config.json'], encoding='utf-8') as f:
+        assert 'GONE|X' not in json.load(f)['pairs']
+    # CONTROL: the same setting for a pair that IS there is saved.
+    assert client.post('/api/pairs/A|B', json={
+        'algo_window': False}).status_code == 200
+    with open(paths['config.json'], encoding='utf-8') as f:
+        assert json.load(f)['pairs']['A|B']['algo_window'] is False

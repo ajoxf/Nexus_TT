@@ -105,12 +105,12 @@ def test_a_half_written_config_is_not_read_as_a_change(workdir):
     assert start.engine_fingerprint('config.json') is None
 
 
-def test_an_IBKR_account_needs_no_key_to_start_the_engine(workdir):
-    """IBKR is reached through the trader's own logged-in IB Gateway or
-    TWS: there is no key to save, and nothing in .env is needed for the
-    engine to start."""
+def test_a_TT_account_needs_no_key_in_this_program_to_start(workdir):
+    """TT is reached through the Nexus TT bridge, which holds the app
+    key itself: nothing in this program's config is a key, and the
+    engine starts without reading one."""
     (workdir / 'config.json').write_text(json.dumps({
-        'accounts': {'ibkr': {'exchange': 'IBKR'}},
+        'accounts': {'tt': {'exchange': 'TT'}},
         'pairs': {}}), encoding='utf-8')
 
     assert start.check_config('config.json') == []
@@ -170,7 +170,7 @@ def test_no_account_starts_nothing_and_is_not_a_crash(workdir, monkeypatch):
 
 def test_an_ibkr_account_starts_the_engine_and_nothing_else(workdir,
                                                              monkeypatch):
-    """IBKR is a REST API the coordinator talks to directly: there is no
+    """TT is a REST API the coordinator talks to directly: there is no
     terminal to host, so no leg runner — just the coordinator."""
     (workdir / 'config.json').write_text(
         json.dumps({'accounts': {'ibkr': {'exchange': 'ibkr'}}, 'pairs': {}}),
@@ -212,7 +212,7 @@ def test_a_second_launcher_refuses_the_port_instead_of_being_invisible(
     # Windows holds exactly `backlog`. The second probe could not
     # complete, port_in_use answered False, and main() went on to start
     # a REAL engine in the tmp directory: a web child that cannot import
-    # ibtrader, restarted forever on a backoff that caps at 30s. That
+    # tttrader, restarted forever on a backoff that caps at 30s. That
     # is the fourteen minutes the suite appeared to hang for.
     #
     # A real second instance is a running server that accepts, so its
@@ -478,7 +478,7 @@ def test_auto_restart_on_and_off_touch_only_the_users_startup_entry():
     entry = r'Programs\Startup'
     assert entry in on and entry in off
     assert 'START-TRADING.bat' in on      # the same start, tests first
-    assert 'NEXUS IB.cmd' in on and 'NEXUS IB.cmd' in off
+    assert 'NEXUS TT.cmd' in on and 'NEXUS TT.cmd' in off
     for text in (on, off):
         text.encode('ascii')               # plain ASCII, like the launcher
         lowered = text.lower()

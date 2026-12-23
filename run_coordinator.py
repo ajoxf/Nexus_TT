@@ -2,12 +2,12 @@
 
     python run_coordinator.py --config config.json
 
-Connects to Interactive Brokers (IB Gateway or TWS, already running and
-logged in on this machine) for PRICES ONLY, fuses the two legs' prices
+Connects to TT through the Nexus TT bridge (already running and logged
+in on this machine) for prices AND orders, fuses the two legs' prices
 into a spread per configured pair, and publishes one status snapshot
 the ladders, the Market Grid and the Trading Monitor all render from.
-It sends no order: every trade is placed by hand in TT and RECORDED
-here.
+Every order goes through `tttrader/tt_broker.py`, the one module that
+sends to TT.
 """
 
 import argparse
@@ -16,17 +16,19 @@ import signal
 import sys
 import threading
 
-from ibtrader.commands import CommandRunner
-from ibtrader.config import TraderConfig
-from ibtrader.coordinator import Coordinator
-from ibtrader.database import Store
-from ibtrader import logsetup
-from ibtrader.legs import LocalLeg
+from tttrader.commands import CommandRunner
+from tttrader.config import TraderConfig
+from tttrader.coordinator import Coordinator
+from tttrader.database import Store
+from tttrader import logsetup
+from tttrader.legs import LocalLeg
+from tttrader.shutdown import should_close
+from tttrader.tt_broker import make_broker
 
 
 def build_legs(config):
-    """One leg per price source. A source that does not answer is
-    simply absent - NOT fatal: `leg_factory` tries it again."""
+    """One leg per account. An account that does not answer is simply
+    absent - NOT fatal: `leg_factory` tries it again."""
     legs = {}
     for name, account in config.accounts.items():
         leg = feed_leg(account)
@@ -36,25 +38,20 @@ def build_legs(config):
 
 
 def feed_leg(account):
-    """IBKR (IB Gateway or TWS) or the simulator, as a price leg. None
-    when it does not answer - retried later by `leg_factory`."""
-    if account.is_sim:
-        from ibtrader.simfeed import SimFeed
-        leg = LocalLeg(SimFeed(account))
-    else:
-        from ibtrader.ib_feed import IBFeed
-        leg = LocalLeg(IBFeed(account))
+    """TT (through the bridge) or the simulator, as a leg. None when it
+    does not answer - retried later by `leg_factory`."""
+    leg = LocalLeg(make_broker(account))
     if leg.connect():
-        logging.info("price source '%s' connected (%s)", account.name,
+        logging.info("account '%s' connected (%s)", account.name,
                      account.exchange)
         return leg
-    logging.error("price source '%s' did not connect: %s", account.name,
+    logging.error("account '%s' did not connect: %s", account.name,
                   getattr(leg.broker, 'last_error', None) or 'no answer')
     return None
 
 
 def leg_factory(config):
-    """Try ONCE to bring up a price source that was not answering."""
+    """Try ONCE to bring up an account that was not answering."""
     def connect(name):
         account = config.accounts.get(name)
         return feed_leg(account) if account is not None else None
@@ -62,12 +59,12 @@ def leg_factory(config):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='NEXUS IB engine')
+    parser = argparse.ArgumentParser(description='NEXUS TT engine')
     parser.add_argument('--config', default='config.json')
     parser.add_argument('--status', default='status.json')
     parser.add_argument('--commands', default='commands.jsonl')
     parser.add_argument('--results', default='results.json')
-    parser.add_argument('--db', default='ibtrader.db')
+    parser.add_argument('--db', default='tttrader.db')
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -80,9 +77,8 @@ def main():
     legs = build_legs(config)
     if not legs:
         logging.error(
-            'IBKR did not answer yet — starting anyway, and retrying. Is IB '
-            'Gateway / TWS running and logged in, with the API enabled? '
-            '(%s)', args.config)
+            'TT did not answer yet — starting anyway, and retrying. Is the '
+            'Nexus TT bridge running and logged in to TT? (%s)', args.config)
 
     coordinator = Coordinator(config, legs, status_path=args.status,
                               store=Store(args.db),
@@ -94,13 +90,27 @@ def main():
     coordinator.commands = runner
 
     def stop(signum, frame):
-        # Recorded positions stay in the database and come back at the
-        # next start. Nothing is closed: there is nothing to close here.
-        coordinator.stop()
+        # Positions first, because closing them is irreversible and an
+        # unanswered prompt must mean NO (spec §12). The pending sweep
+        # runs either way — a pending of ours left resting can fill
+        # unhedged with nobody watching.
+        open_positions = coordinator.book.positions()
+        if should_close(open_positions,
+                        config.get('SHUTDOWN_CLOSE_POSITIONS', 'ask')):
+            for position in open_positions:
+                coordinator.executor.close_position(
+                    config.pairs[position.pair_key], position,
+                    coordinator.market.get(position.pair_key),
+                    reason='shutdown')
+        report = coordinator.stop()
+        if report['failed'] or report['unknown']:
+            logging.critical('SHUTDOWN SWEEP INCOMPLETE: %s', report)
         sys.exit(0)
 
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
+    # Clicks are drained on their own thread so one never waits for the
+    # next poll: the whole product is that a click is an order.
     threading.Thread(target=coordinator.serve_commands, daemon=True).start()
     coordinator.run()
 

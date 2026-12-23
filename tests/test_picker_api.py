@@ -6,9 +6,9 @@ import json
 
 import pytest
 
-from ibtrader import config as cfg
-from ibtrader.simfeed import SimFeed
-from ibtrader.webapp import create_app
+from tttrader import config as cfg
+from tttrader.simfeed import SimFeed
+from tttrader.webapp import create_app
 
 
 @pytest.fixture
@@ -110,8 +110,8 @@ def test_find_pairs_ranks_every_two_and_greys_what_does_not_pay(client):
 
 
 def test_a_pair_that_does_not_clear_its_costs_is_kept_and_said():
-    from ibtrader import pairfinder
-    from ibtrader.legs import LocalLeg
+    from tttrader import pairfinder
+    from tttrader.legs import LocalLeg
     feed = SimFeed(vol_scale=0.0001)
     leg = LocalLeg(feed)
     leg.connect()
@@ -180,7 +180,7 @@ def test_CONTROL_a_pair_holding_a_recorded_trade_is_not_rolled(client,
         'enabled', True) is not False
 
 
-def test_a_save_asks_IBKR_for_no_history(client):
+def test_a_save_asks_TT_for_no_history(client):
     """On a live Gateway the save re-ran the whole Pair check, 30 days of
     history included, and the button said nothing for over a minute. A
     save re-checks what can refuse a pair - not the history. The control:

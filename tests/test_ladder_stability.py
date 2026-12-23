@@ -6,8 +6,8 @@ row under the trader's cursor became a DIFFERENT PRICE without the
 cursor moving, and a click landed on whatever had slid under it.
 """
 
-from ibtrader.coordinator import ladder_anchor, ladder_rows
-from ibtrader.config import PairConfig
+from tttrader.coordinator import ladder_anchor, ladder_rows
+from tttrader.config import PairConfig
 
 
 def pair(increment=0.05, rows=30):

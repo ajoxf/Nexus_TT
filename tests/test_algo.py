@@ -14,7 +14,7 @@ order, no change to a click, no difference to the manual path at all.
 
 import pytest
 
-from ibtrader import algo
+from tttrader import algo
 
 
 class Clock:
@@ -99,7 +99,7 @@ def test_no_algo_module_can_reach_the_broker():
     about brokers and orders, and they should."""
     import ast
     import pathlib
-    tree = ast.parse(pathlib.Path('ibtrader/algo.py').read_text())
+    tree = ast.parse(pathlib.Path('tttrader/algo.py').read_text())
     forbidden = {'place_limit', 'send_market_order', 'close_ticket',
                  'cancel_order', 'modify_order', 'order_send', 'executor',
                  'broker', 'legs', 'book', 'quoter', 'click'}
@@ -145,13 +145,13 @@ def _code_names(path):
 
 
 def test_the_band_is_arithmetic_and_nothing_else():
-    names, imports = _code_names('ibtrader/bands.py')
+    names, imports = _code_names('tttrader/bands.py')
     assert imports == {'math'}, imports
     assert names & (ORDER_VERBS | {'broker', 'legs'}) == set()
 
 
 def test_the_entry_filters_are_arithmetic_and_nothing_else():
-    names, imports = _code_names('ibtrader/algofilters.py')
+    names, imports = _code_names('tttrader/algofilters.py')
     assert imports == {'math'}, imports
     assert names & (ORDER_VERBS | {'broker', 'legs'}) == set()
 
@@ -161,9 +161,9 @@ def test_the_algo_runtime_reads_history_and_cannot_place_an_order():
     module that runs the Algo must not be able to reach an order by any
     route — checked as code, because the way this breaks is an edit
     that looks harmless."""
-    names, imports = _code_names('ibtrader/algodesk.py')
+    names, imports = _code_names('tttrader/algodesk.py')
     # `risk` is arithmetic only (test_risk checks it imports nothing but
-    # math): the correlation-break verdict.
+    # math), so reaching it cannot reach an order.
     assert imports <= {'logging', 're', 'collections:deque', '.:algo',
                        '.:bands', '.:algofilters', '.:risk'}, \
         imports
@@ -179,8 +179,8 @@ def test_selecting_an_algo_changes_NOTHING_about_a_click(config, pair, legs):
     """The whole promise. The same click, on the same market, with the
     algo off and then with it on and shouting — and the two must be
     indistinguishable at the broker."""
-    from ibtrader.coordinator import Coordinator
-    from ibtrader.models import SpreadSide
+    from tttrader.coordinator import Coordinator
+    from tttrader.models import SpreadSide
 
     def click_once(window_on):
         coordinator = Coordinator(config, legs, sleep=lambda s: None)
@@ -209,7 +209,7 @@ def test_a_ladder_running_NONE_computes_nothing_at_all(config, pair, legs):
     """"Nothing is incorporated until it is enabled" has to be true of
     the computing as well as the acting: no reading, nothing on the
     wire, nothing to go wrong."""
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     coordinator = Coordinator(config, legs, sleep=lambda s: None)
     coordinator.start()
     for _ in range(5):
@@ -226,21 +226,17 @@ def test_a_ladder_running_NONE_computes_nothing_at_all(config, pair, legs):
     assert block['algo'] == 'FAIR_SPREAD' and 'fair' in block
 
 
-def test_there_is_no_live_sink_and_a_recorded_algo_trade_goes_through_the_coordinator():
-    """W3's LIVE sink (`algoexec`) is gone: this desk never trades. The
-    Algo's runtime reaches the book only through the callbacks it is
-    handed - `exits` (the coordinator's `signal_exit`) - and never calls
-    `algo_enter` itself: an entry is recorded only by the trader's
-    "Record it" (`record_signal`)."""
-    import pathlib
-    assert not pathlib.Path('ibtrader/algoexec.py').exists()
-    names, _ = _code_names('ibtrader/algodesk.py')
-    assert {n for n in names if n.startswith('algo_')} == {'algo_module'}
-    assert 'exits' in names
-    # The control: the coordinator's record path does reach the two
-    # recording methods, so the check above can see them.
-    coordinator_names, _ = _code_names('ibtrader/coordinator.py')
-    assert {'algo_enter', 'algo_exit', 'signal_exit'} <= coordinator_names
+def test_the_live_sink_reaches_orders_ONLY_through_the_coordinator():
+    """The one Algo module that may trade does it through the two
+    coordinator methods a manual click's executor sits behind — never a
+    broker, a leg or the executor directly."""
+    names, imports = _code_names('tttrader/algoexec.py')
+    assert imports == set(), imports
+    assert names & {'broker', 'legs', 'executor', 'order_send',
+                    'send_market_order', 'close_ticket', 'place_limit'} \
+        == set()
+    calls = {n for n in names if n.startswith('algo_')}
+    assert calls == {'algo_enter', 'algo_exit'}, calls
 
 
 def test_the_signal_journals_shadow_algo_cannot_reach_an_order():
@@ -248,7 +244,7 @@ def test_the_signal_journals_shadow_algo_cannot_reach_an_order():
     only safe while that code has nothing to send to. It imports the
     Algo, the filters and `judge_filters`, and nothing that places,
     changes or cancels an order may appear in it as code."""
-    names, imports = _code_names('ibtrader/shadow.py')
+    names, imports = _code_names('tttrader/shadow.py')
     assert imports == {'.:algo', '.:algofilters',
                        'algodesk:WARMUP_CARRY_SEC',
                        'algodesk:WARMUP_GAP_SEC',
@@ -263,6 +259,6 @@ def test_the_sigma_zones_are_arithmetic_and_nothing_else():
     what the Algo would have made of it; it must not be able to reach
     an order by any route — the same rule `bands` and `algofilters`
     are held to, and for the same reason."""
-    names, imports = _code_names('ibtrader/zones.py')
+    names, imports = _code_names('tttrader/zones.py')
     assert imports == {'math'}, imports
     assert names & (ORDER_VERBS | {'broker', 'legs'}) == set()

@@ -1,16 +1,16 @@
 """A spread QUOTED as the market quotes it: the crack is 42 x HO - CL in
-$/bbl, while IBKR prices HO in $/gal. A leg's key may carry a scale
+$/bbl, while TT prices HO in $/gal. A leg's key may carry a scale
 (`conId*42`): its prices are read x 42 and its contract size / 42, so
 price x size - the money - never changes. Every test here has its control
 at scale 1."""
 
 import pytest
 
-from ibtrader import pairbuild
-from ibtrader.config import PairConfig, TraderConfig
-from ibtrader.contracts import quote_scale, scaled_report, split_symbol
-from ibtrader.coordinator import Coordinator
-from ibtrader.models import SpreadSide
+from tttrader import pairbuild
+from tttrader.config import PairConfig, TraderConfig
+from tttrader.contracts import quote_scale, scaled_report, split_symbol
+from tttrader.coordinator import Coordinator
+from tttrader.models import SpreadSide
 
 
 def test_a_key_carries_its_scale_and_a_plain_key_is_scale_1():
@@ -31,7 +31,7 @@ def test_a_report_in_quoted_units_keeps_the_money():
     assert quoted['tick_value'] == 4.2
     assert quoted['bid'] * quoted['contract_size'] == pytest.approx(
         raw['bid'] * raw['contract_size'])
-    # CONTROL: scale 1 is the report as IBKR gave it.
+    # CONTROL: scale 1 is the report as TT gave it.
     assert scaled_report(raw, 1.0) is raw
 
 
@@ -122,15 +122,13 @@ def test_a_scaled_pair_reads_k_times_the_spread_for_the_same_money(legs,
     assert two.realized_pnl == pytest.approx(one.realized_pnl)
 
 
-def test_a_TT_fill_is_entered_in_TTs_price_and_booked_x_scale(legs):
+def test_a_TT_fill_comes_back_in_TTs_price_and_is_booked_x_scale(legs):
     scaled, pair = _engine(legs, 10.0)
     md = scaled.market[pair.key]
     scaled.click(pair.key, SpreadSide.BUY, md['long_spread'])
     position = scaled.book.positions(pair.key)[0]
-    tt_price = position.leg_b.price / 10 + 0.5          # TT's own price
-    scaled.amend_fill(position.position_id, 'b', 'entry', tt_price)
-    assert position.leg_b.price == pytest.approx(tt_price * 10)
-    # CONTROL: an unscaled leg is booked as typed.
-    a_price = position.leg_a.price + 0.25
-    scaled.amend_fill(position.position_id, 'a', 'entry', a_price)
-    assert position.leg_a.price == pytest.approx(a_price)
+    [held_b] = legs['acct_b'].broker.open_positions('GC1226')
+    assert position.leg_b.price == pytest.approx(held_b['price_open'] * 10)
+    # CONTROL: an unscaled leg is booked as TT filled it.
+    [held_a] = legs['acct_a'].broker.open_positions('XAUUSD_')
+    assert position.leg_a.price == pytest.approx(held_a['price_open'])

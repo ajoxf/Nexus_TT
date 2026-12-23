@@ -57,7 +57,7 @@ config.json
 status.json
 commands.jsonl
 results.json
-ibtrader.db*
+tttrader.db*
 logs/
 screen_layout.json
 chart.json

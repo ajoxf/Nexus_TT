@@ -3,16 +3,16 @@
     py -3.11 tools\\edge_report.py                 (every enabled pair)
     py -3.11 tools\\edge_report.py --pair "HO CL"  (one)
 
-Run it on the PC where NEXUS IB is installed, with IB Gateway (or TWS)
-logged in. It reads config.json, connects to IBKR READ-ONLY under its own
+Run it on the PC where NEXUS TT is installed, with the TT bridge
+logged in. It reads config.json, connects to TT READ-ONLY under its own
 client ID (the desk's + 7, so the running desk is not disturbed), and for
 each pair:
 
 - replays the pair's Algo, with its saved settings, over the last
-  --days of IBKR's candles (30 at most - IBKR's limit at 15 minutes),
+  --days of TT's candles (30 at most - TT's limit at 15 minutes),
   exactly as the Algo window's backtest does: one look per candle, at
   today's bid-ask, with the commission;
-- measures, in `ibtrader/edge.py`: the result after costs, the same
+- measures, in `tttrader/edge.py`: the result after costs, the same
   trades entered at RANDOM candles (does the entry timing add anything?),
   each half of the window, the worst trade, how fast the spread reverts
   against the band, and - on a year of daily bars - whether beta and the
@@ -46,7 +46,7 @@ except ImportError:
 
 from zoneinfo import ZoneInfo                         # noqa: E402
 
-from ibtrader import edge                             # noqa: E402
+from tttrader import edge                             # noqa: E402
 
 CT = ZoneInfo('America/Chicago')
 DASH = '—'
@@ -293,7 +293,7 @@ def render_html(results, generated_at, months=None, capital=None):
             f'last trade' if months else ', over the last 30 days')
     return f'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>NEXUS IB - edge report</title>
+<title>NEXUS TT - edge report</title>
 <style>
 body {{ font: 14px/1.45 system-ui, sans-serif; margin: 24px; color: #222;
        max-width: 1200px; }}
@@ -307,7 +307,7 @@ section {{ border-top: 2px solid #ddd; margin-top: 24px; }}
 </style></head><body>
 <h1>Edge report</h1>
 <p>Generated {e(when)}. A SIGNAL REPLAY of each pair's saved Algo
-settings on IBKR's own candles, priced at today's bid-ask with the
+settings on TT's own candles, priced at today's bid-ask with the
 commission{e(span)}. Nothing was sent.</p>
 <div class="banner"><b>Read this first.</b> The verdict is the FIRST
 test a pair fails, in this order: enough trades ({edge.MIN_TRADES}),
@@ -381,14 +381,14 @@ def measure(coordinator, pair, days, sims, months=None, store=None,
             progress=None):
     """One pair's edge.report, or {'error': why} in words. With
     `months`, the long backtest over chained contract months."""
-    from ibtrader import algo as algo_module
+    from tttrader import algo as algo_module
     from backtest_report import wait_for_prices
     if not wait_for_prices(coordinator, pair):
         return {'error': 'no live price for the pair - the replay prices '
                          'trades at today\'s bid-ask. Is the market open '
                          'and are both legs subscribed?'}
     if months:
-        from ibtrader import longtest
+        from tttrader import longtest
         answer = longtest.run(coordinator, pair, months=months, store=store,
                               progress=progress)
     else:
@@ -434,7 +434,7 @@ def main():
     parser.add_argument('--months', type=int, default=None,
                         help='the LONG backtest: chain the contract months '
                              'the pair would have held over this many '
-                             'months (IBKR keeps about 24)')
+                             'months (TT keeps about 24)')
     parser.add_argument('--capital', type=float, default=1_000_000.0,
                         help='the capital returns and drawdowns are '
                              'measured on (default 1,000,000)')
@@ -446,8 +446,8 @@ def main():
     args = parser.parse_args()
 
     from backtest_report import connect, find_pair
-    from ibtrader.config import TraderConfig
-    from ibtrader.coordinator import Coordinator
+    from tttrader.config import TraderConfig
+    from tttrader.coordinator import Coordinator
 
     config = TraderConfig.from_file(args.config)
     if args.pair:
@@ -467,10 +467,10 @@ def main():
     coordinator.start()
     store = None
     if args.months:
-        from ibtrader.longtest import HistoryStore
+        from tttrader.longtest import HistoryStore
         store = HistoryStore(os.path.join(args.out, 'history_cache'))
         print(f'The long backtest: up to {args.months} months. The first '
-              f'run reads every month from IBKR at its pace (it can take '
+              f'run reads every month from TT at its pace (it can take '
               f'an hour or more); expired months are then kept in '
               f'{store.folder} and read from there.')
     results = []

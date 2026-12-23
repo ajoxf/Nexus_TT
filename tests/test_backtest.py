@@ -10,7 +10,7 @@ import random
 
 import pytest
 
-from ibtrader import backtest
+from tttrader import backtest
 
 TF = 900.0
 COST = {'k': 10.0, 'commission': 0.0, 'slippage': 0.0}
@@ -98,7 +98,7 @@ def test_the_backtest_cannot_reach_an_order():
 
 
 def test_the_engine_backtests_a_ladder_from_mt5_history(config, pair, legs):
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     from test_algo_desk import Clock, give_history
     give_history(legs, count=80)
     coordinator = Coordinator(config, legs, sleep=lambda s: None,
@@ -115,7 +115,7 @@ def test_the_engine_backtests_a_ladder_from_mt5_history(config, pair, legs):
 
 
 def test_the_engine_says_why_it_cannot_backtest(config, pair, legs):
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     from test_algo_desk import Clock
     coordinator = Coordinator(config, legs, sleep=lambda s: None,
                               clock=Clock())
@@ -171,8 +171,8 @@ def give_reverting_history(legs, count=600):
 
 
 def backfill_engine(config, legs, tmp_path, count=600):
-    from ibtrader.coordinator import Coordinator
-    from ibtrader.database import Store
+    from tttrader.coordinator import Coordinator
+    from tttrader.database import Store
     from test_algo_desk import Clock
     give_reverting_history(legs, count=count)
     store = Store(str(tmp_path / 'trader.db'))
@@ -252,8 +252,8 @@ def test_a_derived_row_names_its_accounts_and_its_edge(config, pair, legs,
     for row in rows:
         assert (row['leg_a_account'], row['leg_b_account']) == \
             (pair.account_a, pair.account_b)
-        assert row['leg_a_broker'] == 'IBKR FAKE'
-        assert row['leg_b_broker'] == 'IBKR FAKE'
+        assert row['leg_a_broker'] == 'FakeServer'
+        assert row['leg_b_broker'] == 'FakeServer'
         assert row['edge_ratio'] is not None and row['edge_ratio'] > 0
         assert row['edge_required'] is not None
         assert row['edge_on'] is not None
@@ -261,8 +261,8 @@ def test_a_derived_row_names_its_accounts_and_its_edge(config, pair, legs,
 
 def test_a_ladder_with_no_history_says_so_and_writes_nothing(config, pair,
                                                              legs, tmp_path):
-    from ibtrader.coordinator import Coordinator
-    from ibtrader.database import Store
+    from tttrader.coordinator import Coordinator
+    from tttrader.database import Store
     from test_algo_desk import Clock
     store = Store(str(tmp_path / 'trader.db'))
     coordinator = Coordinator(config, legs, sleep=lambda s: None,
@@ -319,7 +319,7 @@ def test_a_window_in_CT_counts_only_trades_entered_inside_it(config, pair,
     the history before it warms the band and the arming up, as live - and
     says the window back in CT. The control: the whole history counts
     every trade."""
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     from test_algo_desk import Clock
     give_reverting_history(legs, count=600)
     clock = Clock()
@@ -351,7 +351,7 @@ def test_a_window_in_CT_counts_only_trades_entered_inside_it(config, pair,
 ])
 def test_CONTROL_a_bad_window_is_refused_in_words(config, pair, legs, start,
                                                   end, words):
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     from test_algo_desk import Clock, give_history
     give_history(legs, count=80)
     coordinator = Coordinator(config, legs, sleep=lambda s: None,
@@ -360,7 +360,7 @@ def test_CONTROL_a_bad_window_is_refused_in_words(config, pair, legs, start,
     coordinator.poll_once()
     if not start:
         # No start: the last-N-days path, not a window - say it directly.
-        from ibtrader.coordinator import backtest_window
+        from tttrader.coordinator import backtest_window
         with pytest.raises(ValueError, match=words):
             backtest_window(start, end, 1e10)
         return
@@ -394,7 +394,7 @@ def test_a_run_can_add_a_time_stop_without_touching_the_pairs_settings(
     still on after N candles is closed by it; the pair's saved settings
     are unchanged. The control: the same run without it has no time
     stop exits."""
-    from ibtrader.coordinator import Coordinator
+    from tttrader.coordinator import Coordinator
     from test_algo_desk import Clock
     give_reverting_history(legs, count=600)
     pair.algo_params = dict(pair.algo_params or {}, reversion_on=False)
@@ -422,7 +422,7 @@ def test_the_backtest_goes_through_the_trader_report_on_the_CT_clock():
     import importlib.util
     import os
     from types import SimpleNamespace
-    from ibtrader import report as trade_report
+    from tttrader import report as trade_report
     spec = importlib.util.spec_from_file_location(
         'backtest_report', os.path.join(os.path.dirname(__file__), '..',
                                         'tools', 'backtest_report.py'))

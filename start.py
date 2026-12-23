@@ -3,14 +3,14 @@
     py -3.11 start.py
 
 It brings up everything: the web UI and the engine, which reads PRICES
-from Interactive Brokers (IB Gateway or TWS, running and logged in on
+from Trading Technologies (the TT bridge, running and logged in on
 this PC). Nothing here sends an order: the trader places every one in TT.
 Three things make it the only file anyone has to run.
 
 **It starts the UI FIRST, even with nothing configured.** A fresh
-install has no price source, and IBKR's connection is entered ON THE
+install has no price source, and TT's connection is entered ON THE
 SCREEN (the Exchanges page) - into `.env`, never into a file anyone edits
-by hand. No IBKR password exists anywhere in this program. A launcher that exits with "no accounts configured" leaves the
+by hand. No TT password exists anywhere in this program. A launcher that exits with "no accounts configured" leaves the
 operator with nowhere to enter them.
 
 **It watches the config and restarts what changed.** Accounts, symbols
@@ -33,7 +33,7 @@ import subprocess
 import sys
 import time
 
-from ibtrader.config import TraderConfig, engine_hold_reasons
+from tttrader.config import TraderConfig, engine_hold_reasons
 
 #: The exit code for "the launcher fell over while running": the one
 #: code START-TRADING.bat starts the desk again on. Anything else (a
@@ -60,7 +60,7 @@ SETTING_MOVES = [
 
 def move_pinned_settings(config_path):
     """Apply SETTING_MOVES to config.json; returns what was moved."""
-    from ibtrader import config as cfg
+    from tttrader import config as cfg
     try:
         raw = cfg.load_raw(config_path)
     except Exception:
@@ -346,13 +346,13 @@ def _utf8_console():
 
 def main():
     _utf8_console()
-    parser = argparse.ArgumentParser(description='NEXUS IB launcher')
+    parser = argparse.ArgumentParser(description='NEXUS TT launcher')
     parser.add_argument('--config', default='config.json')
     parser.add_argument('--status', default='status.json')
     parser.add_argument('--commands', default='commands.jsonl')
     parser.add_argument('--results', default='results.json')
-    parser.add_argument('--db', default='ibtrader.db')
-    parser.add_argument('--web-port', type=int, default=8010)
+    parser.add_argument('--db', default='tttrader.db')
+    parser.add_argument('--web-port', type=int, default=8030)
     parser.add_argument('--host', default='127.0.0.1',
                         help='the UI has no password — leave this on '
                              'localhost and reach it through a tunnel')
@@ -370,7 +370,7 @@ def main():
     if args.print_shortcut:
         # Before anything else starts: this answers a question and
         # trades nothing.
-        from ibtrader import appwindow
+        from tttrader import appwindow
         line = appwindow.shortcut_target(
             f'http://127.0.0.1:{args.web_port}/')
         print(line or '')
@@ -380,7 +380,7 @@ def main():
     # it restarted, why it held the engine down - go on disk too. It is
     # the process that knows what the others were told to do.
     try:
-        from ibtrader import logsetup
+        from tttrader import logsetup
         logging.basicConfig(level=logging.INFO,
                             format='%(asctime)s [launcher] %(message)s',
                             handlers=[logging.StreamHandler(sys.stdout)])
@@ -411,7 +411,7 @@ def main():
         # FIRST, and before anything can refuse to start: the accounts
         # are entered on this page, so it has to be reachable even when
         # there are none.
-        web = Child('web', [sys.executable, '-m', 'ibtrader.webapp',
+        web = Child('web', [sys.executable, '-m', 'tttrader.webapp',
                             '--config', args.config, '--status', args.status,
                             '--commands', args.commands,
                             '--results', args.results, '--db', args.db,
@@ -441,9 +441,9 @@ def main():
                 # Windows starts at sign-in.
                 print('[launcher] opening the screen now')
                 # A WINDOW OF ITS OWN, not a tab. See
-                # ibtrader/appwindow.py for why that matters on a
+                # tttrader/appwindow.py for why that matters on a
                 # screen that sends live orders.
-                from ibtrader import appwindow
+                from tttrader import appwindow
                 appwindow.open_window(url)
             else:
                 print(f'[launcher] the screen has not come up yet - no '
@@ -491,7 +491,7 @@ def main():
                 engine.restart()
                 if not engine.children:
                     print('[launcher] no price source is configured yet. '
-                          f'Add IBKR on the Exchanges page at {url} — the '
+                          f'Add TT on the Exchanges page at {url} — the '
                           f'engine starts itself as soon as it is saved.')
 
             engine.supervise()
@@ -517,7 +517,7 @@ def main():
 
 
 class Engine:
-    """The engine process: the coordinator, which reads IBKR's prices."""
+    """The engine process: the coordinator, which reads TT's prices."""
 
     def __init__(self, args):
         self.args = args

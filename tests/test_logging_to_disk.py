@@ -14,7 +14,7 @@ import logging
 import re
 from pathlib import Path
 
-from ibtrader import logsetup
+from tttrader import logsetup
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -143,7 +143,7 @@ def test_every_process_writes_one():
     sources = {
         'start.py': "logsetup.setup('launcher')",
         'run_coordinator.py': "logsetup.setup('coordinator')",
-        'ibtrader/webapp.py': "logsetup.setup('web')",
+        'tttrader/webapp.py': "logsetup.setup('web')",
     }
     for name, expected in sources.items():
         text = (ROOT / name).read_text(encoding='utf-8')
