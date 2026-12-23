@@ -10,7 +10,7 @@ prices and fills, no TT and no money.** Practise there first.
 | Part | What you do | Time |
 |---|---|---|
 | 1 | Install Python | 5 min |
-| 2 | Download NEXUS TT | 5 min |
+| 2 | Download NEXUS TT (with Git, or as a ZIP) | 5–10 min |
 | 3 | First start, on the simulator | 15 min |
 | 4 | Get your TT app key | 10 min, plus Orient's reply |
 | 5 | Install .NET and start the bridge | 10 min |
@@ -66,12 +66,82 @@ NEXUS TT is written in Python, a free program from python.org.
 
 ## Part 2: Download NEXUS TT
 
+There are two ways. **Option A (Git) is recommended**: updating later is
+one command. Option B (a ZIP download) needs nothing installed, but each
+update is a new download.
+
+Either way you need a **GitHub login that can see the repository**
+(`ajoxf/Nexus_TT`).
+
+**Which branch:** NEXUS TT's work is on the branch
+**`claude/keen-archimedes-e8h8di`** until it is merged into **main**.
+The steps below use that branch; whoever looks after NEXUS TT will tell
+you when to switch to main (see "Switching to main" below).
+
+### Option A: with Git (recommended)
+
+1. **Install Git for Windows:** go to **git-scm.com → Download for
+   Windows**, run the installer and click **Next** through every screen
+   (the defaults are right).
+2. **Open Command Prompt:** press the **Windows key**, type **cmd** and
+   press Enter. A black window opens.
+3. **Download NEXUS TT** into `C:\NEXUS-TT`. Type (or paste) these
+   commands one at a time, pressing Enter after each:
+
+   ```bat
+   cd /d C:\
+   ```
+
+   ```bat
+   git clone -b claude/keen-archimedes-e8h8di https://github.com/ajoxf/Nexus_TT.git NEXUS-TT
+   ```
+
+   The first time, a window asks you to **sign in to GitHub**: choose
+   **Sign in with your browser** and approve it. Git remembers the
+   login after that. When the clone finishes, it ends with "done".
+4. **Check:** open **`C:\NEXUS-TT`** in File Explorer. You should see
+   **`START-TRADING.bat`**, **`START-BRIDGE.bat`** and `README.md` among
+   the files. Close the Command Prompt window.
+
+**To update later** (with the desk and the bridge stopped): open Command
+Prompt and run these, one at a time:
+
+```bat
+cd /d C:\NEXUS-TT
+```
+
+```bat
+git pull
+```
+
+Your `.env`, `config.json` and your pairs are not part of the download,
+so an update never touches them.
+
+**Switching to main** (only when told the work has been merged): open
+Command Prompt and run these, one at a time:
+
+```bat
+cd /d C:\NEXUS-TT
+```
+
+```bat
+git checkout main
+```
+
+```bat
+git pull
+```
+
+If Git ever says **"Your local changes would be overwritten"**, stop
+and send that message to whoever looks after NEXUS TT; do not delete
+anything.
+
+### Option B: download a ZIP (no Git)
+
 1. Sign in to **github.com** and open the NEXUS TT repository
    (`ajoxf/Nexus_TT`).
-2. Above the file list, the branch button should say **main**. Until
-   the current changes are merged into main, choose the branch
-   **`claude/keen-archimedes-e8h8di`** from that button. Whoever looks
-   after NEXUS TT will tell you which.
+2. Click the branch button above the file list (it says **main**) and
+   choose **`claude/keen-archimedes-e8h8di`**.
 3. Click the green **Code** button, then **Download ZIP**.
 4. In your Downloads folder, right-click the ZIP and choose **Extract
    All…**. Extract it to a folder of its own, for example
@@ -81,15 +151,16 @@ NEXUS TT is written in Python, a free program from python.org.
    one more folder inside instead, open it: that is the NEXUS TT
    folder.
 
-> **To update later:** download the ZIP again and extract it over the
-> same folder, choosing **Replace the files**. Your `.env`, `config.json`
-> and your pairs are not in the ZIP, so they are kept.
+**To update later:** download the ZIP again and extract it over the
+same folder, choosing **Replace the files**. Your `.env`, `config.json`
+and your pairs are not in the ZIP, so they are kept.
 
 ## Part 3: First start, on the simulator
 
 1. In the NEXUS TT folder, **double-click `START-TRADING.bat`**.
    - If Windows shows **"Windows protected your PC"**, click **More
-     info → Run anyway**. This appears because the file was downloaded.
+     info → Run anyway**. This can appear because the file was
+     downloaded.
 2. A black window opens. The first time, it installs what it needs and
    runs its safety tests, which takes a few minutes. **Leave it open**:
    it is the desk's engine.
