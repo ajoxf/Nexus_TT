@@ -241,4 +241,9 @@ def test_a_path_with_spaces_is_quoted_in_the_shortcut(monkeypatch):
 
 def test_the_profile_is_under_the_users_own_local_data():
     assert appwindow.profile_dir(env=WINDOWS_ENV) == os.path.join(
-        r'C:\Users\aj\AppData\Local', 'Nexus-IB', 'window')
+        r'C:\Users\aj\AppData\Local', 'Nexus-TT', 'window')
+
+
+def test_the_profile_is_not_nexus_ibs():
+    # NEXUS IB keeps its window under Nexus-IB on the same PC.
+    assert 'Nexus-IB' not in appwindow.profile_dir(env=WINDOWS_ENV)

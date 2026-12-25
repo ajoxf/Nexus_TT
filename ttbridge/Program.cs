@@ -86,6 +86,7 @@ namespace NexusTTBridge
         private readonly Dictionary<string, Instrument> _instruments = new Dictionary<string, Instrument>();
         private readonly Dictionary<string, PriceSubscription> _prices = new Dictionary<string, PriceSubscription>();
         private readonly ConcurrentQueue<Action> _pending = new ConcurrentQueue<Action>();
+        private string[] _secret = new string[0];   // only to blank it out of a printed line
 
         public Bridge(WorkerDispatcher dispatcher, int port, string environment, string accountName)
         {
@@ -99,6 +100,7 @@ namespace NexusTTBridge
 
         public void Start(string appKey)
         {
+            _secret = appKey.Split(':');
             // [confirm] the ServiceEnvironment names TT publishes for UAT.
             ServiceEnvironment where =
                 _environment == "ProdLive" ? ServiceEnvironment.ProdLive
@@ -396,6 +398,13 @@ namespace NexusTTBridge
 
         private void Status(bool up, string text)
         {
+            // Said in this window too, so the trader sees TT's answer to the
+            // login without the desk. The key is blanked out should TT's own
+            // words ever repeat it.
+            string shown = text;
+            foreach (string part in _secret)
+                if (part.Length >= 4) shown = shown.Replace(part, "[key]");
+            Console.WriteLine("[ttbridge] " + shown);
             List<Client> all;
             lock (_clients) all = new List<Client>(_clients);
             foreach (Client client in all) Send(client, StatusMessage(up, text));

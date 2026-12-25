@@ -67,12 +67,15 @@ def profile_dir(env=None):
     """A browser profile of THIS application's own.
 
     Not the trader's: an extension in their everyday profile would
-    otherwise be running inside the page that sends orders.
+    otherwise be running inside the page that sends orders. And not
+    NEXUS IB's either: the two desks run side by side on one PC, and a
+    shared profile would make one desk's window open inside the other's
+    browser process.
     """
     env = os.environ if env is None else env
     base = (env.get('LOCALAPPDATA') or env.get('XDG_CACHE_HOME')
             or os.path.join(os.path.expanduser('~'), '.cache'))
-    return os.path.join(base, 'Nexus-IB', 'window')
+    return os.path.join(base, 'Nexus-TT', 'window')
 
 
 def window_command(url, browser=None, env=None):
