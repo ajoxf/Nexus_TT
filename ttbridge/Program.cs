@@ -1,12 +1,9 @@
 // The Nexus TT bridge - TT for Nexus, over 127.0.0.1: prices, instruments,
 // and (in Orders.cs, and only there) orders, positions and fills.
 //
-// DRAFT. Written against TT's documented .NET SDK (TTAPI, InstrumentLookup,
-// InstrumentCatalog, PriceSubscription) and NOT YET BUILT OR RUN: it needs
-// Windows, the TT .NET SDK, a TT login and an app key, none of which exist
-// where it was written. Every SDK call whose exact shape could not be checked
-// is marked [confirm]. Build and check it on the trading PC; expect a round
-// of adjustments.
+// Builds against TT.NET.SDK 3.5.3.3 (pinned in NexusTTBridge.csproj) and has
+// NOT YET RUN against TT: that needs Windows, a TT login and an app key.
+// Behaviour still to check on the trading PC is marked [confirm].
 //
 // What it does, and all it does:
 //   * reads TT_APP_KEY, TT_ENVIRONMENT and TT_ACCOUNT from Nexus's .env
@@ -158,8 +155,9 @@ namespace NexusTTBridge
                 then(null, "not a TT instrument id: " + key);
                 return;
             }
-            // [confirm] InstrumentLookup by instrument id.
-            var lookup = new InstrumentLookup(Dispatcher.Current, id);
+            // TT.NET SDK 3.5: an instrument is looked up by its key, made
+            // from TT's instrument id.
+            var lookup = new InstrumentLookup(Dispatcher.Current, new InstrumentKey(id));
             lookup.OnData += (sender, e) =>
             {
                 if (e.Event == ProductDataEvent.Found)
@@ -194,8 +192,11 @@ namespace NexusTTBridge
                 ["multiplier"] = d.PointValue,
                 ["price_magnifier"] = 1,
                 ["min_tick"] = d.TickSize,
-                ["contract_month"] = d.ExpirationDate.ToString("yyyyMM", CultureInfo.InvariantCulture),
-                ["last_trade_date"] = d.ExpirationDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
+                // Both dates are optional in the SDK; missing is null, never
+                // guessed. The last trade date is TT's last trading date,
+                // else its expiration date.
+                ["contract_month"] = Day(d.ExpirationDate, "yyyyMM"),
+                ["last_trade_date"] = Day(d.LastTradingDate_ ?? d.ExpirationDate, "yyyyMMdd"),
                 ["time_zone"] = "US/Central",
                 ["name"] = instrument.Name,
             };
@@ -239,9 +240,12 @@ namespace NexusTTBridge
             });
         }
 
-        private static object Value(Price p) => p.IsValid ? (object)p.ToDouble() : null;
+        private static string Day(DateTime? when, string format) =>
+            when.HasValue ? when.Value.ToString(format, CultureInfo.InvariantCulture) : null;
 
-        private static object Quantity(Quantity q) => q.IsValid ? (object)q.ToDouble() : null;
+        private static object Value(Price p) => p.IsValid ? (object)(double)p.ToDecimal() : null;
+
+        private static object Quantity(Quantity q) => q.IsValid ? (object)(double)q.ToDecimal() : null;
 
         private void Months(Client client, long id, JsonElement args)
         {

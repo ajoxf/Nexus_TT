@@ -150,8 +150,7 @@ namespace NexusTTBridge
                         ? TimeInForce.ImmediateOrCancel : TimeInForce.GoodTillCancel,
                     OrderQuantity = Quantity.FromDecimal(instrument,
                         decimal.Parse(Bridge.Text(args, "qty"), CultureInfo.InvariantCulture)),
-                    LimitPrice = Price.FromDouble(instrument,
-                        double.Parse(Bridge.Text(args, "price"), CultureInfo.InvariantCulture)),
+                    LimitPrice = PriceOf(instrument, Bridge.Text(args, "price")),
                     // Nexus's ticket ('nx<ticket>'), so a restart can tell
                     // its own orders from the trader's. [confirm] TextA.
                     TextA = Bridge.Text(args, "tag"),
@@ -187,7 +186,7 @@ namespace NexusTTBridge
                 reply(true, new Dictionary<string, object> { ["ok"] = false, ["error"] = "TT: no working order " + orderId });
                 return;
             }
-            OrderProfileBase profile = order.GetOrderProfile();
+            OrderProfile profile = order.GetOrderProfile();
             profile.Action = OrderAction.Delete;
             bool sent = _byInstrument.TryGetValue(KeyOf(orderId), out var ts) && ts.SendOrder(profile);
             reply(true, new Dictionary<string, object>
@@ -206,9 +205,8 @@ namespace NexusTTBridge
                 reply(true, new Dictionary<string, object> { ["ok"] = false, ["error"] = "TT: no working order " + orderId });
                 return;
             }
-            OrderProfileBase profile = order.GetOrderProfile();
-            profile.LimitPrice = Price.FromDouble(order.Instrument,
-                double.Parse(Bridge.Text(args, "price"), CultureInfo.InvariantCulture));
+            OrderProfile profile = order.GetOrderProfile();
+            profile.LimitPrice = PriceOf(order.Instrument, Bridge.Text(args, "price"));
             profile.Action = OrderAction.Change;
             bool sent = _byInstrument.TryGetValue(KeyOf(orderId), out var ts) && ts.SendOrder(profile);
             reply(true, new Dictionary<string, object> { ["ok"] = sent, ["error"] = sent ? null : "TT did not accept the change" });
@@ -228,10 +226,15 @@ namespace NexusTTBridge
         {
             string id = order.SiteOrderKey;
             if (!_rows.TryGetValue(id, out var row)) return;       // not ours
-            double filled = order.FillQuantity.ToDouble();
+            double filled = (double)order.FillQuantity.ToDecimal();
             double qty = (double)row["qty"];
+            // TT's order status says when an order is finished without a
+            // full fill: cancelled, expired or done for the day.
+            bool over = order.OrdStatus == OrdStatus.Canceled
+                || order.OrdStatus == OrdStatus.Expired
+                || order.OrdStatus == OrdStatus.DoneForDay;
             string state = rejected != null ? "rejected"
-                : order.IsDeleted ? (filled > 0 && filled < qty ? "cancelled" : filled >= qty ? "filled" : "cancelled")
+                : over ? (filled >= qty ? "filled" : "cancelled")
                 : filled >= qty ? "filled"
                 : filled > 0 ? "partially_filled" : "working";
             row["state"] = state;
@@ -246,8 +249,10 @@ namespace NexusTTBridge
 
         private void OnFill(Fill fill, Order order)
         {
-            string key = fill.InstrumentKey.ToString();                     // [confirm]
-            double qty = fill.Quantity.ToDouble();
+            // The desk names a contract by TT's instrument id, as Describe
+            // sends it; InstrumentKey.ToString() is display text.
+            string key = fill.InstrumentKey.InstrumentId.ToString(CultureInfo.InvariantCulture);
+            double qty = (double)fill.Quantity.ToDecimal();
             double signed = fill.BuySell == BuySell.Buy ? qty : -qty;
             _net[key] = (_net.TryGetValue(key, out var held) ? held : 0.0) + signed;
             string id = order?.SiteOrderKey ?? "";
@@ -256,18 +261,23 @@ namespace NexusTTBridge
                 double before = (double)row["filled"];
                 double avg = row["avg"] == null ? 0.0 : (double)row["avg"];
                 double total = before + qty;
-                row["avg"] = (avg * before + fill.MatchPrice.ToDouble() * qty) / total;
+                row["avg"] = (avg * before + (double)fill.MatchPrice.ToDecimal() * qty) / total;
                 row["filled"] = total;
             }
             _fills.Add(new Dictionary<string, object>
             {
                 ["fill_id"] = fill.FillKey, ["order_id"] = id, ["key"] = key,
                 ["side"] = fill.BuySell == BuySell.Buy ? "BUY" : "SELL",
-                ["qty"] = qty, ["price"] = fill.MatchPrice.ToDouble(),
+                ["qty"] = qty, ["price"] = (double)fill.MatchPrice.ToDecimal(),
                 ["time"] = (fill.TransactionDateTime - DateTime.UnixEpoch).TotalSeconds,
                 ["tag"] = order?.TextA, ["fee"] = null,
             });
         }
+
+        // The desk sends prices already on the tick; Nearest only absorbs
+        // the last digit of a decimal written as text.
+        private static Price PriceOf(Instrument instrument, string text) =>
+            Price.FromDecimal(instrument, decimal.Parse(text, CultureInfo.InvariantCulture), Rounding.Nearest);
 
         private static Dictionary<string, object> Row(string id, string key, JsonElement args, string state, string error) =>
             new Dictionary<string, object>

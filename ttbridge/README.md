@@ -1,10 +1,11 @@
 # Nexus TT bridge — TT's prices and orders for NEXUS TT (DRAFT)
 
-**Status: written, not yet built or run.** It was written against TT's
-documented .NET SDK on a Linux machine with no TT access. Lines marked
-`[confirm]` name an SDK member to check against the SDK on the trading
-PC. Expect a round of compile fixes there, and run it on **ProdSim**
-(TT's simulator) before **ProdLive**.
+**Status: builds; not yet run against TT.** It compiles cleanly against
+**TT.NET.SDK 3.5.3.3** from nuget.org (the version is pinned in
+`NexusTTBridge.csproj`). It has not yet logged in to TT: lines marked
+`[confirm]` are behaviour to check on the trading PC (account names,
+which order text field TT keeps, the session hours). Run it on
+**ProdSim** (TT's simulator) before **ProdLive**.
 
 ## What it is
 

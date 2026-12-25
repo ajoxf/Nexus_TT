@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The Nexus TT bridge: TT prices to Nexus over 127.0.0.1. READ ONLY.
-       DRAFT: written against TT's documented .NET SDK and not yet built
-       - the target framework and the SDK version may need adjusting to
-       the TT.NET.SDK package TT currently publishes. -->
+  <!-- The Nexus TT bridge: TT prices, contracts and orders for Nexus over
+       127.0.0.1. Built against TT.NET.SDK 3.5.3.3 from nuget.org; the
+       version is pinned so every PC builds the same bridge. Not yet run
+       against real TT. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -11,6 +11,6 @@
     <AssemblyName>NexusTTBridge</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="TT.NET.SDK" Version="*" />
+    <PackageReference Include="TT.NET.SDK" Version="3.5.3.3" />
   </ItemGroup>
 </Project>
