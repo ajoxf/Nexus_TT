@@ -45,5 +45,5 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-Write-Host 'All checks passed. Starting NEXUS IB on http://127.0.0.1:8010'
+Write-Host 'All checks passed. Starting NEXUS TT on http://127.0.0.1:8030'
 & $pyExe @pyArgs start.py --config config.json
