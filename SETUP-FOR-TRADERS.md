@@ -34,8 +34,8 @@ prices and fills, no TT and no money.** Practise there first.
 - A **GitHub login** that can see the NEXUS TT repository (ask whoever
   looks after NEXUS TT).
 - From **Orient Futures** (ask early; see Part 4):
-  - permission on your TT user to **create a "TT .NET SDK Client Side"
-    app key**, with **trading allowed**;
+  - a **TT REST API** app key with **trading allowed** (TT Standard
+    gives the REST API; TT Pro also gives the .NET SDK - see Part 4);
   - your **TT account name**, exactly as TT shows it.
 - Optional: an **IBKR** account with IB Gateway, for price history
   (Part 7).
@@ -206,20 +206,22 @@ When you restart, no ladder is ever LIVE: each comes back in Signals.
 The app key lets the bridge (Part 5) log in to TT for you. It is like a
 password.
 
-1. Ask **Orient** for:
-   - the **"Can create TT .NET SDK Client Side key"** permission on your
-     TT user, with **trading allowed** for that key on the account you
-     will trade;
-   - your **TT account name**, exactly as TT shows it.
-2. When Orient confirms, log in to **TT Setup** (in your browser) and go
-   to **App Keys**. Create a new key of type **TT .NET SDK Client Side**
-   and allow trading.
-   - If the **Application Key Type** list offers only **"TT Core SDK /
-     TT.NET SDK Server Side"**, your user cannot make client-side keys
-     yet. Either ask Orient to allow them, or make that server-side key
-     and add the line **`TT_SDK_MODE=server`** to `.env` (step 4), so
-     the bridge logs in the way that key expects.
-   - Not **TT REST API**: TT refuses it with "is a TT REST API Key".
+NEXUS TT has two bridges and the desk works the same with either. Which
+one depends on your TT plan:
+
+| Your TT plan | App key type | In `.env` |
+|---|---|---|
+| **TT Standard** | **TT REST API** | `TT_BRIDGE_KIND=rest` (the default) |
+| **TT Pro** | **TT .NET SDK Client Side** | `TT_BRIDGE_KIND=sdk` and `TT_SDK_MODE=client` |
+
+Moving to TT Pro later means changing those two lines and the key -
+nothing else. ("TT Core SDK / TT.NET SDK Server Side" keys work only on
+a machine inside TT's own network, not on your PC.)
+
+1. Ask **Orient** for **trading allowed** on the key, on the account you
+   will trade, and for your **TT account name**, exactly as TT shows it.
+2. Log in to **TT Setup** (in your browser) and go to **App Keys**.
+   Create a new key of the type in the table above and allow trading.
 3. TT shows the key **once**, as two parts: the key and its secret. Copy
    both before you close the page.
 4. Put them in `.env`:
@@ -231,23 +233,26 @@ password.
      `=`, as **`key:secret`**: the key, a colon, then the secret, with no
      spaces.
    - Find `TT_ACCOUNT=` and type your TT account name after the `=`.
+   - Check **`TT_BRIDGE_KIND=`** matches your plan (table above).
    - Leave **`TT_ENVIRONMENT=ProdSim`** as it is.
    - **File → Save**, then close Notepad.
 
 It should look like this (with your own values):
 
 ```
+TT_BRIDGE_KIND=rest
 TT_APP_KEY=abcd1234-...:wxyz9876-...
 TT_ENVIRONMENT=ProdSim
 TT_ACCOUNT=YOURACCOUNT
 ```
 
-## Part 5: Install .NET and start the bridge
+## Part 5: Start the bridge
 
 The **bridge** is a small program that connects NEXUS TT to TT on this
 PC. It carries TT's prices to the desk and the desk's orders to TT.
 
-1. Install the **.NET 8 SDK** from Microsoft: go to
+1. **TT Pro (`TT_BRIDGE_KIND=sdk`) only:** install the **.NET 8 SDK**
+   from Microsoft (TT Standard needs nothing more). Go to
    **dotnet.microsoft.com/download/dotnet/8.0**, and under **SDK 8.0**
    download **Windows x64 Installer**. Run it and click through.
 2. Make sure **TT is running and you are logged in**.
@@ -255,7 +260,8 @@ PC. It carries TT's prices to the desk and the desk's orders to TT.
    in `.env`, it **opens the bridge by itself** in a second black window
    titled **"NEXUS TT - bridge to TT"**. You never start the bridge
    yourself.
-   - The **first time**, the bridge builds, which takes about a minute.
+   - **TT Pro only:** the **first time**, the bridge builds, which takes
+     about a minute.
      If its window ends with **"The bridge did not build"**, copy all
      the text in that window and send it to whoever looks after NEXUS
      TT. It never contains your key.

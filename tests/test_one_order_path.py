@@ -250,3 +250,59 @@ def test_CONTROL_comments_and_strings_naming_orders_pass(tmp_path):
         'Console.WriteLine("no OrderProfile");\n'
         'var p = new PriceSubscription(i, d);\n')
     assert tt_order_paths(tmp_path) == []
+
+
+# -- 6. The REST bridge (ttrest/, for TT Standard): TT's order, fill,
+#       position and account addresses, and the wire's order ops, are
+#       written in ttrest/orders.py only.
+
+REST_ORDERS = 'orders.py'
+REST_ORDER_WORDS = ('/ttorder/', '/ttledger/', '/ttaccount/') + \
+    tuple(sorted(WIRE_OPS))
+
+
+def rest_order_paths(root=ROOT):
+    found = []
+    for path in sorted((root / 'ttrest').glob('*.py')):
+        if path.name == REST_ORDERS:
+            continue
+        rel = path.relative_to(root).as_posix()
+        tree = ast.parse(path.read_text(encoding='utf-8'), filename=rel)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                for word in REST_ORDER_WORDS:
+                    if word in node.value:
+                        found.append((rel, node.lineno, f'names {word}'))
+    return found
+
+
+def test_the_rest_bridge_sends_orders_from_one_file_only():
+    found = rest_order_paths()
+    assert found == [], (
+        'a TT order address outside ttrest/orders.py:\n'
+        + '\n'.join(f'  {f}:{line}  {what}' for f, line, what in found))
+
+
+def test_the_rest_bridges_order_file_really_holds_the_orders():
+    text = (ROOT / 'ttrest' / REST_ORDERS).read_text('utf-8')
+    for word in REST_ORDER_WORDS:
+        assert word in text, word
+
+
+@pytest.mark.parametrize('source', [
+    'PATH = "/ttorder/{env}/order"\n',
+    'def go(rest):\n    return rest.get("/ttledger/x/positions")\n',
+    'OP = "order.submit"\n',
+])
+def test_CONTROL_a_planted_rest_order_address_fails_the_check(tmp_path,
+                                                              source):
+    (tmp_path / 'ttrest').mkdir()
+    (tmp_path / 'ttrest' / 'prices.py').write_text(source)
+    assert rest_order_paths(tmp_path), f'not caught: {source!r}'
+
+
+def test_CONTROL_the_rest_order_file_may_hold_them(tmp_path):
+    (tmp_path / 'ttrest').mkdir()
+    (tmp_path / 'ttrest' / REST_ORDERS).write_text(
+        'PATH = "/ttorder/{env}/order"\nOP = "order.submit"\n')
+    assert rest_order_paths(tmp_path) == []

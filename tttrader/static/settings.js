@@ -518,10 +518,12 @@
     }
     html += '</tbody></table>';
     html += '<div class="hint"><b>Setting up TT for this program:</b> in ' +
-      '<b>TT Setup</b>, create an application key for the <b>TT .NET SDK ' +
-      '(client side)</b> with trading allowed on your account. Put it in ' +
-      '<b>.env</b> on this PC as <b>TT_APP_KEY=...</b> - never on this ' +
-      'page or in a chat. Start <b>NexusTTBridge.exe</b> (ttbridge/), then ' +
+      '<b>TT Setup</b>, create an application key with trading allowed on ' +
+      'your account: a <b>REST API</b> key on TT Standard ' +
+      '(<b>TT_BRIDGE_KIND=rest</b>), a <b>TT .NET SDK Client Side</b> key ' +
+      'on TT Pro (<b>TT_BRIDGE_KIND=sdk</b>). Put it in <b>.env</b> on ' +
+      'this PC as <b>TT_APP_KEY=...</b> - never on this page or in a ' +
+      'chat. <b>START-TRADING.bat</b> opens the bridge, then ' +
       'press <b>Test</b>. Choose <b>ProdSim</b> until you have seen it ' +
       'trade; <b>ProdLive</b> sends real orders.</div>';
     return html;

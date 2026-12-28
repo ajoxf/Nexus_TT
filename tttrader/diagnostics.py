@@ -389,8 +389,10 @@ def check_tt(checklist, name, account, open_feed):
         checklist.add(scope, 'app key', FAIL,
                       'no TT app key in .env (TT_APP_KEY) - the bridge '
                       'cannot log in to TT without one',
-                      fix=['in TT Setup, create an application key for the '
-                           'TT .NET SDK (client side)',
+                      fix=['in TT Setup, create an application key: a REST '
+                           'API key on TT Standard (TT_BRIDGE_KIND=rest), a '
+                           'TT .NET SDK Client Side key on TT Pro '
+                           '(TT_BRIDGE_KIND=sdk)',
                            'put it in .env as TT_APP_KEY=... on this PC - '
                            'never in config.json, never in a chat'])
     else:
@@ -418,7 +420,8 @@ def check_tt(checklist, name, account, open_feed):
                       f'the Nexus TT bridge did not answer on {where}'
                       + (f' — {conn.get("text")}' if conn.get('text')
                          else ''),
-                      fix=['start NexusTTBridge.exe on this PC (ttbridge/)',
+                      fix=['start the bridge on this PC: START-BRIDGE.bat '
+                           '(START-TRADING.bat opens it when .env has a key)',
                            f'check TT_BRIDGE_PORT in .env is {account.port}',
                            'the bridge logs in to TT with TT_APP_KEY and '
                            'says why if TT refuses it'])

@@ -137,7 +137,7 @@ REM  never a second copy. The bridge window shows TT's answer to the
 REM  login; leave it open - closing it cuts the desk off from TT.
 findstr /r /c:"^TT_APP_KEY=..*" .env >nul 2>&1
 if not errorlevel 1 (
-  tasklist /fi "imagename eq NexusTTBridge.exe" 2>nul | find /i "NexusTTBridge.exe" >nul
+  netstat -an | find "127.0.0.1:8040" | find "LISTENING" >nul
   if errorlevel 1 (
     echo   Starting the Nexus TT bridge in its own window...
     start "NEXUS TT - bridge to TT" cmd /c "%~dp0START-BRIDGE.bat"

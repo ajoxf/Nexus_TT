@@ -6578,7 +6578,8 @@ def test_the_exchanges_page_carries_test_and_delete_on_a_TT_row(page):
     assert 'TT' in page.text_content('.window.settings .accounts h3')
     # How to set TT up, on the page: the app key in .env, never here.
     hint = page.text_content('.window.settings .accounts')
-    assert 'TT_APP_KEY' in hint and 'NexusTTBridge' in hint
+    assert 'TT_APP_KEY' in hint and 'START-TRADING.bat' in hint
+    assert 'TT_BRIDGE_KIND=rest' in hint and 'TT_BRIDGE_KIND=sdk' in hint
     page.click('.window.settings .close')
 
 
@@ -6599,7 +6600,7 @@ def test_a_check_shows_its_answer_as_a_checklist_with_fixes(page):
         assert 'the Nexus TT bridge did not answer on 127.0.0.1:8040' \
             in text
         assert 'Connect call failed' in text            # the refusal itself
-        assert 'NexusTTBridge.exe' in text              # what to do
+        assert 'START-BRIDGE.bat' in text               # what to do
         assert 'no TT app key in .env' in text
         assert page.locator('tr.c-fail').count() == 2
 
