@@ -54,12 +54,18 @@ def feed_leg(account, waiting=None):
         leg = LocalLeg(make_broker(account))
     if leg.connect():
         waiting.pop(account.name, None)
+        waiting.get('_said', {}).pop(account.name, None)
         logging.info("account '%s' connected (%s)", account.name,
                      account.exchange)
         return leg
     waiting[account.name] = leg
-    logging.error("account '%s' did not connect: %s", account.name,
-                  getattr(leg.broker, 'last_error', None) or 'no answer')
+    why = getattr(leg.broker, 'last_error', None) or 'no answer'
+    # Said when the reason CHANGES, not every LEG_RETRY_SEC: the same line
+    # every 5 s for hours buried the one that mattered (28 Dec).
+    said = waiting.setdefault('_said', {})
+    if said.get(account.name) != why:
+        said[account.name] = why
+        logging.error("account '%s' did not connect: %s", account.name, why)
     return None
 
 

@@ -63,3 +63,28 @@ def test_a_connected_account_is_not_kept_waiting(monkeypatch):
     second = connect('tt')                # a later re-join is a new leg
     assert first is not None and second is not None
     assert len(Broker.made) == 2
+
+
+def test_the_same_reason_is_logged_once_not_every_retry(monkeypatch, caplog):
+    up = [False]
+    _patch(monkeypatch, up)
+    connect = run_coordinator.leg_factory(_config())
+    with caplog.at_level('ERROR'):
+        for _ in range(5):
+            connect('tt')
+    said = [r for r in caplog.records if 'did not connect' in r.getMessage()]
+    assert len(said) == 1
+
+
+def test_CONTROL_a_new_reason_is_logged_again(monkeypatch, caplog):
+    up = [False]
+    _patch(monkeypatch, up)
+    connect = run_coordinator.leg_factory(_config())
+    with caplog.at_level('ERROR'):
+        connect('tt')
+        Broker.made[0].last_error = 'TT refused the app key: wrong type'
+        connect('tt')
+        connect('tt')
+    said = [r.getMessage() for r in caplog.records
+            if 'did not connect' in r.getMessage()]
+    assert len(said) == 2 and 'wrong type' in said[1]

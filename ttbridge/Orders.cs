@@ -269,13 +269,16 @@ namespace NexusTTBridge
                 ["fill_id"] = fill.FillKey, ["order_id"] = id, ["key"] = key,
                 ["side"] = fill.BuySell == BuySell.Buy ? "BUY" : "SELL",
                 ["qty"] = qty, ["price"] = (double)fill.MatchPrice.ToDecimal(),
-                ["time"] = (fill.TransactionDateTime - DateTime.UnixEpoch).TotalSeconds,
+                ["time"] = (fill.TransactionDateTime - Epoch).TotalSeconds,
                 ["tag"] = order?.TextA, ["fee"] = null,
             });
         }
 
         // The desk sends prices already on the tick; Nearest only absorbs
         // the last digit of a decimal written as text.
+        // DateTime.UnixEpoch is .NET Core only; the bridge is .NET Framework.
+        private static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
         private static Price PriceOf(Instrument instrument, string text) =>
             Price.FromDecimal(instrument, decimal.Parse(text, CultureInfo.InvariantCulture), Rounding.Nearest);
 

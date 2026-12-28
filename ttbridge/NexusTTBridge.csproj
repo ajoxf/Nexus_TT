@@ -1,16 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The Nexus TT bridge: TT prices, contracts and orders for Nexus over
        127.0.0.1. Built against TT.NET.SDK 3.5.3.3 from nuget.org; the
-       version is pinned so every PC builds the same bridge. Not yet run
-       against real TT. -->
+       version is pinned so every PC builds the same bridge.
+       .NET Framework 4.7.2, not .NET 8: TT's server mode ("TT Core SDK /
+       TT.NET SDK Server Side" keys) refuses .NET 5+ - TT, 28 Dec: "Server
+       mode is not supported on NET5. Please use NET 4.x Framework". 4.7.2
+       ships with Windows Server 2019 / Windows 10 1809 and later. The
+       .NET 8 SDK still builds it, with the reference assemblies below. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
     <PlatformTarget>x64</PlatformTarget>
     <Nullable>disable</Nullable>
     <AssemblyName>NexusTTBridge</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="TT.NET.SDK" Version="3.5.3.3" />
+    <!-- In .NET 8 itself; a package on .NET Framework. -->
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
 </Project>

@@ -160,10 +160,14 @@ class TTBroker:
             self.last_error = (getattr(self.bridge, 'last_error', None)
                                or self.last_error
                                or 'the TT bridge did not answer')
-            logging.error('TT %s: %s', getattr(self.account, 'name', ''),
-                          self.last_error)
+            # Once per reason, not once per retry (see run_coordinator).
+            if self.last_error != getattr(self, '_said_error', None):
+                self._said_error = self.last_error
+                logging.error('TT %s: %s', getattr(self.account, 'name', ''),
+                              self.last_error)
         else:
             self.last_error = ''
+            self._said_error = None
         return ok
 
     def shutdown(self):
