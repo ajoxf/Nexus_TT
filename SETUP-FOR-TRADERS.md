@@ -214,6 +214,12 @@ password.
 2. When Orient confirms, log in to **TT Setup** (in your browser) and go
    to **App Keys**. Create a new key of type **TT .NET SDK Client Side**
    and allow trading.
+   - If the **Application Key Type** list offers only **"TT Core SDK /
+     TT.NET SDK Server Side"**, your user cannot make client-side keys
+     yet. Either ask Orient to allow them, or make that server-side key
+     and add the line **`TT_SDK_MODE=server`** to `.env` (step 4), so
+     the bridge logs in the way that key expects.
+   - Not **TT REST API**: TT refuses it with "is a TT REST API Key".
 3. TT shows the key **once**, as two parts: the key and its secret. Copy
    both before you close the page.
 4. Put them in `.env`:
