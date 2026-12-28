@@ -130,6 +130,22 @@ if not exist .env (
   copy /y .env.example .env >nul
 )
 
+REM  ONE start: the Nexus TT bridge opens in its own window from here,
+REM  so the trader double-clicks this file alone. Only when .env holds
+REM  a TT app key (on the simulator there is nothing to bridge), and
+REM  never a second copy. The bridge window shows TT's answer to the
+REM  login; leave it open - closing it cuts the desk off from TT.
+findstr /r /c:"^TT_APP_KEY=..*" .env >nul 2>&1
+if not errorlevel 1 (
+  tasklist /fi "imagename eq NexusTTBridge.exe" 2>nul | find /i "NexusTTBridge.exe" >nul
+  if errorlevel 1 (
+    echo   Starting the Nexus TT bridge in its own window...
+    start "NEXUS TT - bridge to TT" cmd /c "%~dp0START-BRIDGE.bat"
+  ) else (
+    echo   The Nexus TT bridge is already running.
+  )
+)
+
 REM --- 3. Dependencies --------------------------------------------------
 REM  Also allowed to fail. What matters is not whether pip could reach
 REM  the internet, it is whether the imports the engine needs are HERE.
@@ -192,6 +208,6 @@ if errorlevel 75 if not errorlevel 76 (
 )
 
 echo.
-echo   The engine has stopped. Nothing was ever sent from this desk: your
-echo   positions are in TT, and the recorded book comes back next start.
+echo   The engine has stopped. Your positions are in TT, and the desk's
+echo   book comes back next start. The bridge window can be closed too.
 pause

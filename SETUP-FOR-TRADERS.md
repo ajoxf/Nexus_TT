@@ -245,15 +245,19 @@ PC. It carries TT's prices to the desk and the desk's orders to TT.
    **dotnet.microsoft.com/download/dotnet/8.0**, and under **SDK 8.0**
    download **Windows x64 Installer**. Run it and click through.
 2. Make sure **TT is running and you are logged in**.
-3. In the NEXUS TT folder, **double-click `START-BRIDGE.bat`**.
-   - The **first time**, it builds the bridge, which takes about a
-     minute. If it ends with **"The bridge did not build"**, copy all the
-     text in the window and send it to whoever looks after NEXUS TT. It
-     never contains your key.
-   - When it is running, it says it is **listening on 127.0.0.1:8040**,
-     on environment **ProdSim**.
-4. **Leave the bridge window open** while you trade. To stop it, click
-   the window and press **Ctrl+C**.
+3. Double-click **`START-TRADING.bat`** as usual. Once your app key is
+   in `.env`, it **opens the bridge by itself** in a second black window
+   titled **"NEXUS TT - bridge to TT"**. You never start the bridge
+   yourself.
+   - The **first time**, the bridge builds, which takes about a minute.
+     If its window ends with **"The bridge did not build"**, copy all
+     the text in that window and send it to whoever looks after NEXUS
+     TT. It never contains your key.
+   - When it is running, it says **listening on 127.0.0.1:8040** and
+     then **TT is up**, or TT's own reason if TT refuses the login.
+4. **Leave the bridge window open** while you trade. Closing it cuts the
+   desk off from TT. (`START-BRIDGE.bat` still exists to restart only
+   the bridge, if its window was closed by mistake.)
 
 ## Part 6: Connect the desk to TT (ProdSim, no real money)
 
@@ -314,10 +318,9 @@ twice), flatten a pair or KILL ALL. Telegram **never opens a position**.
 **Start of day**
 
 1. Start **TT** and log in.
-2. Double-click **`START-BRIDGE.bat`**. Leave it open.
-3. (Optional) Start **IB Gateway** and log in, for history.
-4. Double-click **`START-TRADING.bat`**. Check that the badge reads **TT
-   CONNECTED**.
+2. (Optional) Start **IB Gateway** and log in, for history.
+3. Double-click **`START-TRADING.bat`**. It opens the bridge window as
+   well; leave both open. Check that the badge reads **TT CONNECTED**.
 
 Every ladder starts in **Signals**; none is LIVE until you switch it on
 and confirm.
@@ -337,7 +340,7 @@ does not start by itself: start it yourself, after TT.
 
 | What you see | What to do |
 |---|---|
-| **TT DISCONNECTED** | Check that TT is logged in and the bridge window is open. Start `START-BRIDGE.bat` again if it has stopped. The desk places nothing while TT is disconnected and reconnects by itself. |
+| **TT DISCONNECTED** | Check that TT is logged in and the bridge window is open. If the bridge window was closed, double-click `START-BRIDGE.bat` to start it again. The desk places nothing while TT is disconnected and reconnects by itself. |
 | The black window says a **safety test failed** | Do not trade. The desk will not start. Send the window's text to whoever looks after NEXUS TT. |
 | A ladder is dark, or says a leg has no price | The ladder says why in TT's own words (e.g. no market-data permission, market shut). |
 | **History from: none** | Part 7: IB Gateway not running, or the red reason under it. |

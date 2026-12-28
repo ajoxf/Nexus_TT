@@ -508,3 +508,26 @@ def test_CONTROL_a_roll_warning_the_trader_chose_is_kept(workdir):
     assert start.move_pinned_settings(str(path)) == []
     saved = json.loads(path.read_text(encoding='utf-8'))['settings']
     assert saved['ROLL_WARN_DAYS'] == 7
+
+
+def _bat(name):
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, name), encoding='utf-8') as f:
+        return f.read()
+
+
+def test_one_start_opens_the_bridge_too_but_only_with_a_key_and_only_once():
+    # 28 Dec: the trader asked for ONE program to start, not two.
+    bat = _bat('START-TRADING.bat')
+    opens = bat.index('START-BRIDGE.bat"')
+    assert bat.index('findstr /r /c:"^TT_APP_KEY=..*" .env') < opens
+    assert bat.index('imagename eq NexusTTBridge.exe') < opens
+    assert opens < bat.index('-m pytest tests')   # builds while tests run
+
+
+def test_the_bridge_is_rebuilt_every_start_so_a_pull_is_what_runs():
+    bat = _bat('START-BRIDGE.bat')
+    build = bat.index('dotnet build ttbridge')
+    # The build is no longer inside "only if the exe is missing".
+    assert 'if not exist "%EXE%" (\r\n  where dotnet' not in bat
+    assert bat.index('imagename eq NexusTTBridge.exe') < build
