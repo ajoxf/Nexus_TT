@@ -22,6 +22,13 @@ from Orient, rolls, the picker, history, the scanner). When in doubt, do
 what those repos do; `SHARED.md` lists the files and how to carry a fix
 across.
 
+**Two bridges, one protocol** (`TT_BRIDGE_KIND` in `.env`): `ttrest/`
+(Python, TT's REST API - TT Standard, the account's plan since 28 Dec)
+and `ttbridge/` (C#, the .NET SDK - TT Pro). Both speak protocol v2
+(`tttrader/tt_bridge.py`) on 8040; the desk never knows which runs. The
+REST bridge's TT addresses are `[confirm]` until checked against TT's
+REST pages, and its orders stay OFF (`ORDERS_CHECKED`) until then.
+
 ## Hard rules
 
 - **`pytest tests/ -q` must pass before any commit**, and the launcher
@@ -32,13 +39,17 @@ across.
   sends, changes or cancels an order (through the bridge's
   `order.submit` / `order.cancel` / `order.modify`), and
   `tttrader/tt_bridge.py` is the only one that speaks the wire. On the
-  C# side the TT order classes live only in `ttbridge/Orders.cs`.
+  C# side the TT order classes live only in `ttbridge/Orders.cs`; in the
+  REST bridge TT's order addresses live only in `ttrest/orders.py`.
   `tests/test_one_order_path.py` fails the build otherwise, with
   controls.
 - **Credentials live only in `.env`** — the TT app key (`TT_APP_KEY`) is
   read by the bridge alone, never by this program, never typed on a
   page, never in code, config, chat or a log line. The screen says only
-  WHETHER `.env` holds one. Personal details never go into code, config,
+  WHETHER `.env` holds one. It is entered with `SET-TT-KEY.bat`
+  (`tools/set_tt_key.py`, input hidden) on the PC. **Nobody edits `.env`
+  by hand** (trader, 28 Dec): every other setting is on the Exchanges
+  page. Personal details never go into code, config,
   logs or the screen.
 - **The spread is `Leg B - beta x Leg A`**, built from the MID OF EACH
   LEG'S BOOK, never the last trade. Triggers read the EXECUTABLE side

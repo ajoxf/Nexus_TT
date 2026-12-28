@@ -69,9 +69,10 @@
   function refresh() {
     return Promise.all([
       api('/api/accounts'), api('/api/pairs'), api('/api/settings'),
-      api('/api/lock'), api('/api/telegram')
+      api('/api/lock'), api('/api/telegram'), api('/api/ib-history')
     ]).then(function (results) {
       local.telegram = results[4].body || {};
+      local.ibHistory = results[5].body || {};
       local.accounts = results[0].body.accounts || [];
       local.accountDefaults = results[0].body.defaults || {};
       local.pairs = results[1].body.pairs || {};
@@ -510,18 +511,24 @@
       '<th title="Blank: ' + escape((local.accountDefaults || {}).port || 8040) +
       '">Bridge port</th><th>Environment</th>' +
       '<th title="The TT account the orders go to, as TT names it">' +
-      'TT account</th><th title="Only whether .env holds TT_APP_KEY - ' +
-      'never its value">App key</th><th></th></tr></thead><tbody>';
+      'TT account</th><th title="TT Standard: the REST API. TT Pro: the ' +
+      '.NET SDK. Picks the bridge START-TRADING.bat opens">TT plan</th>' +
+      '<th title="REST only: TT requests a second at most. Blank: 4">' +
+      'Requests/s</th><th title="Only whether the key is set - never its ' +
+      'value. Set it with SET-TT-KEY.bat on this PC">App key</th>' +
+      '<th></th></tr></thead><tbody>';
     rows.forEach(function (account) { html += ttAccountRow(account); });
     if (!rows.length) {
       html += ttAccountRow({name: '', exchange: 'TT', isNew: true});
     }
     html += '</tbody></table>';
     html += '<div class="hint"><b>Setting up TT for this program:</b> in ' +
-      '<b>TT Setup</b>, create an application key for the <b>TT .NET SDK ' +
-      '(client side)</b> with trading allowed on your account. Put it in ' +
-      '<b>.env</b> on this PC as <b>TT_APP_KEY=...</b> - never on this ' +
-      'page or in a chat. Start <b>NexusTTBridge.exe</b> (ttbridge/), then ' +
+      '<b>TT Setup</b>, create an application key with trading allowed on ' +
+      'your account: a <b>REST API</b> key on <b>TT Standard</b>, a ' +
+      '<b>TT .NET SDK Client Side</b> key on <b>TT Pro</b> - and pick the ' +
+      'same <b>TT plan</b> here. Enter the key with <b>SET-TT-KEY.bat</b> ' +
+      'on this PC (it is kept in .env as TT_APP_KEY) - never on this ' +
+      'page or in a chat. <b>START-TRADING.bat</b> opens the bridge, then ' +
       'press <b>Test</b>. Choose <b>ProdSim</b> until you have seen it ' +
       'trade; <b>ProdLive</b> sends real orders.</div>';
     return html;
@@ -554,9 +561,19 @@
     }).join('') + '</select></td>';
     html += '<td><input class="f-ttacct" value="' +
       escape(account.tt_account || '') + '" size="10"></td>';
+    var kind = account.bridge_kind === 'sdk' ? 'sdk' : 'rest';
+    html += '<td><select class="f-kind">' +
+      '<option value="rest"' + (kind === 'rest' ? ' selected' : '') +
+      '>TT Standard (REST)</option>' +
+      '<option value="sdk"' + (kind === 'sdk' ? ' selected' : '') +
+      '>TT Pro (.NET SDK)</option></select></td>';
+    html += '<td><input class="f-rate" value="' +
+      escape(account.rest_per_second || '') +
+      '" size="4" placeholder="4"></td>';
     html += '<td>' + (account.isNew ? DASH : (account.has_api_key
-      ? '<span class="up">in .env</span>'
-      : '<span class="down">not in .env</span>')) + '</td>';
+      ? '<span class="up">set</span>'
+      : '<span class="down">not set</span> — double-click ' +
+        '<b>SET-TT-KEY.bat</b>')) + '</td>';
     html += '<td class="actions"><button class="btn save-account">Save' +
       '</button>' + (account.isNew ? '' :
         '<button class="btn test-account" title="Did the Nexus TT bridge ' +
@@ -565,7 +582,7 @@
         '<button class="btn danger delete-account">Delete</button>') +
       '</td></tr>';
     if (test) {
-      html += '<tr class="checklist"><td colspan="8">' +
+      html += '<tr class="checklist"><td colspan="10">' +
         checklistHtml(test) + '</td></tr>';
     }
     return html;
@@ -576,6 +593,7 @@
       'through the Nexus TT bridge on this PC</small></h3>';
     html += connectionHtml();
     html += ttAccountsHtml(local.accounts);
+    html += ibHistoryHtml(local.ibHistory || {});
     html += telegramHtml(local.telegram || {});
     return html;
   }
@@ -611,6 +629,59 @@
       'then open your new bot in Telegram, press <b>Start</b>, and press ' +
       '<b>Send test</b>. The token is kept in .env on this PC and never ' +
       'shown again.</div>';
+  }
+
+  function ibHistoryHtml(ib) {
+    /* IBKR price history - the settings NEXUS IB reads, none of them
+     * secret: you log into IB Gateway yourself. History only. */
+    var app = ib.app === 'TWS' ? 'TWS' : 'GATEWAY';
+    return '<h3>IBKR price history <small>optional: TT gives no history, ' +
+      'so the bars come from IBKR, as NEXUS IB reads them - never a live ' +
+      'price, never an order</small></h3>' +
+      '<table class="grid-form ib-form"><thead><tr><th>Use it</th>' +
+      '<th>IBKR app</th><th title="Blank: the app\'s own port">Port</th>' +
+      '<th title="A number no other program on that IB Gateway uses; ' +
+      'NEXUS IB uses 17">Client id</th><th>Paper account</th><th></th>' +
+      '</tr></thead><tbody><tr>' +
+      '<td><input type="checkbox" class="ib-on"' +
+      (ib.enabled ? ' checked' : '') + '></td>' +
+      '<td><select class="ib-app"><option value="GATEWAY"' +
+      (app === 'GATEWAY' ? ' selected' : '') + '>IB Gateway</option>' +
+      '<option value="TWS"' + (app === 'TWS' ? ' selected' : '') +
+      '>TWS</option></select></td>' +
+      '<td><input class="ib-port" size="5" value="' +
+      escape(ib.port_set ? ib.port : '') + '" placeholder="' +
+      escape(ib.port || '') + '"></td>' +
+      '<td><input class="ib-client" size="4" value="' +
+      escape(ib.client_id || 27) + '"></td>' +
+      '<td><input type="checkbox" class="ib-paper"' +
+      (ib.paper ? ' checked' : '') + '></td>' +
+      '<td class="actions"><button class="btn ib-save">Save</button></td>' +
+      '</tr></tbody></table>' +
+      '<div class="ib-note hint">' + escape(ib.note || '') + '</div>';
+  }
+
+  function saveIbHistory(panel) {
+    var note = panel.querySelector('.ib-note');
+    note.textContent = 'saving…';
+    return api('/api/ib-history', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        enabled: panel.querySelector('.ib-on').checked,
+        app: panel.querySelector('.ib-app').value,
+        port: panel.querySelector('.ib-port').value.trim(),
+        client_id: panel.querySelector('.ib-client').value.trim(),
+        paper: panel.querySelector('.ib-paper').checked
+      })
+    }).then(function (result) {
+      if (!result.ok) {
+        note.textContent = 'Not saved: ' + (result.body.error || '');
+        note.className = 'ib-note problem-text';
+        return;
+      }
+      local.ibHistory = result.body;
+      render();
+    });
   }
 
   function saveTelegram(panel) {
@@ -1074,6 +1145,9 @@
     if (button.classList.contains('save-account')) {
       return saveAccount(row);
     }
+    if (button.classList.contains('ib-save')) {
+      return saveIbHistory(button.closest('.window'));
+    }
     if (button.classList.contains('tg-save')) {
       return saveTelegram(button.closest('.window'));
     }
@@ -1260,7 +1334,9 @@
       host: row.querySelector('.f-host').value.trim(),
       port: row.querySelector('.f-port').value.trim(),
       environment: row.querySelector('.f-env').value,
-      tt_account: row.querySelector('.f-ttacct').value.trim()
+      tt_account: row.querySelector('.f-ttacct').value.trim(),
+      bridge_kind: row.querySelector('.f-kind').value,
+      rest_per_second: row.querySelector('.f-rate').value.trim()
     };
     return api('/api/accounts/' + encodeURIComponent(name),
                {method: 'POST', headers: {'Content-Type': 'application/json'},

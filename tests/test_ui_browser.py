@@ -6506,7 +6506,12 @@ def test_the_TT_account_is_saved_from_its_row_and_no_key_is_asked(page):
         '.window.settings .tt-accounts thead th',
         'nodes => nodes.map(n => n.textContent)')
     assert headers == ['Name', 'Source', 'Bridge host', 'Bridge port',
-                       'Environment', 'TT account', 'App key', '']
+                       'Environment', 'TT account', 'TT plan',
+                       'Requests/s', 'App key', '']
+    kinds = page.eval_on_selector(
+        '.window.settings tr[data-account=""] .f-kind',
+        'el => [...el.options].map(o => o.value)')
+    assert kinds == ['rest', 'sdk']        # TT Standard, TT Pro
     settings = page.locator('.window.settings .accounts')
     # No key box, anywhere. The one masked box on the page is the
     # Telegram bot token, kept in .env and never shown back.
@@ -6543,7 +6548,7 @@ def test_the_TT_account_is_saved_from_its_row_and_no_key_is_asked(page):
     # The row reads back what was saved, and says the key is missing.
     assert page.locator(saved + ' .f-port').input_value() == '8041'
     assert page.locator(saved + ' .f-env').input_value() == 'UatCert'
-    assert 'not in .env' in page.text_content(saved)
+    assert 'not set' in page.text_content(saved)
     assert page.locator(saved + ' .test-account').count() == 1
     assert page.locator(saved + ' .delete-account').count() == 1
     assert page.locator(saved + ' .diagnose-account').count() == 0
@@ -6576,9 +6581,12 @@ def test_the_exchanges_page_carries_test_and_delete_on_a_TT_row(page):
     assert row.locator('.diagnose-account').count() == 0
     assert 'Exchanges' in page.text_content('.window.settings .accounts h3')
     assert 'TT' in page.text_content('.window.settings .accounts h3')
-    # How to set TT up, on the page: the app key in .env, never here.
+    # How to set TT up, on the page: the app key with SET-TT-KEY.bat on
+    # the PC, never here; the TT plan on this page.
     hint = page.text_content('.window.settings .accounts')
-    assert 'TT_APP_KEY' in hint and 'NexusTTBridge' in hint
+    assert 'SET-TT-KEY.bat' in hint and 'START-TRADING.bat' in hint
+    assert 'TT Standard' in hint and 'TT Pro' in hint
+    assert 'IBKR price history' in hint
     page.click('.window.settings .close')
 
 
@@ -6599,7 +6607,7 @@ def test_a_check_shows_its_answer_as_a_checklist_with_fixes(page):
         assert 'the Nexus TT bridge did not answer on 127.0.0.1:8040' \
             in text
         assert 'Connect call failed' in text            # the refusal itself
-        assert 'NexusTTBridge.exe' in text              # what to do
+        assert 'START-BRIDGE.bat' in text               # what to do
         assert 'no TT app key in .env' in text
         assert page.locator('tr.c-fail').count() == 2
 

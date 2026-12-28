@@ -521,7 +521,7 @@ def test_one_start_opens_the_bridge_too_but_only_with_a_key_and_only_once():
     bat = _bat('START-TRADING.bat')
     opens = bat.index('START-BRIDGE.bat"')
     assert bat.index('findstr /r /c:"^TT_APP_KEY=..*" .env') < opens
-    assert bat.index('imagename eq NexusTTBridge.exe') < opens
+    assert bat.index('find "127.0.0.1:8040" | find "LISTENING"') < opens
     assert opens < bat.index('-m pytest tests')   # builds while tests run
 
 
@@ -530,4 +530,18 @@ def test_the_bridge_is_rebuilt_every_start_so_a_pull_is_what_runs():
     build = bat.index('dotnet build ttbridge')
     # The build is no longer inside "only if the exe is missing".
     assert 'if not exist "%EXE%" (\r\n  where dotnet' not in bat
-    assert bat.index('imagename eq NexusTTBridge.exe') < build
+    assert bat.index('find "127.0.0.1:8040" | find "LISTENING"') < build
+
+
+def test_the_bridge_kind_in_env_chooses_rest_or_the_sdk():
+    # TT Standard gives the REST API only; TT Pro the .NET SDK (28 Dec).
+    bat = _bat('START-BRIDGE.bat')
+    assert 'findstr /b /c:"TT_BRIDGE_KIND=" .env' in bat
+    # The page writes TT_BRIDGE_KIND="sdk": the quotes must not stop a
+    # match, or TT Pro would silently start the REST bridge.
+    assert 'set "KIND=%%~b"' in bat
+    assert bat.index('set "KIND=rest"') < bat.index('if /i "%KIND%"=="sdk"')
+    rest = bat.index('-m ttrest "%~dp0.env" 8040')
+    sdk = bat.index(':sdk')
+    assert rest < sdk < bat.index('dotnet build ttbridge')
+    assert 'TT_BRIDGE_KIND=' in _bat('.env.example')

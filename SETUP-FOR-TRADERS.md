@@ -34,17 +34,19 @@ prices and fills, no TT and no money.** Practise there first.
 - A **GitHub login** that can see the NEXUS TT repository (ask whoever
   looks after NEXUS TT).
 - From **Orient Futures** (ask early; see Part 4):
-  - permission on your TT user to **create a "TT .NET SDK Client Side"
-    app key**, with **trading allowed**;
+  - a **TT REST API** app key with **trading allowed** (TT Standard
+    gives the REST API; TT Pro also gives the .NET SDK - see Part 4);
   - your **TT account name**, exactly as TT shows it.
 - Optional: an **IBKR** account with IB Gateway, for price history
   (Part 7).
 
 ## Three rules to keep from day one
 
-1. **Your TT app key goes in the `.env` file and nowhere else.** Never
-   paste it into a chat, an email or a web page, and never show it in a
-   screenshot. Nobody who supports NEXUS TT will ever ask you for it.
+1. **Your TT app key is entered only with `SET-TT-KEY.bat`, on your
+   PC.** Never paste it into a chat, an email or a web page, and never
+   show it in a screenshot. Nobody who supports NEXUS TT will ever ask
+   you for it. You never need to open the `.env` file: every setting is
+   on the desk's **Exchanges** page.
 2. **Stay on ProdSim (TT's simulator) until you have seen everything
    work.** Real orders only start in Part 10, and only when you choose.
 3. **If the black start-up window says a safety test failed, do not
@@ -167,7 +169,8 @@ and your pairs are not in the ZIP, so they are kept.
 3. Your browser opens the desk at **http://127.0.0.1:8030**. If it does
    not, type that address into the browser yourself.
 4. The first start also creates two files in the folder: **`.env`**
-   (your settings) and **`config.json`** (your pairs).
+   (your settings) and **`config.json`** (your pairs). You never edit
+   either by hand: the desk's pages write them.
 5. Switch the desk to the simulator:
    - click **Exchanges** in the bar at the bottom;
    - on the **TT** row, set **Source** to **Simulator (demo)**;
@@ -206,48 +209,46 @@ When you restart, no ladder is ever LIVE: each comes back in Signals.
 The app key lets the bridge (Part 5) log in to TT for you. It is like a
 password.
 
-1. Ask **Orient** for:
-   - the **"Can create TT .NET SDK Client Side key"** permission on your
-     TT user, with **trading allowed** for that key on the account you
-     will trade;
-   - your **TT account name**, exactly as TT shows it.
-2. When Orient confirms, log in to **TT Setup** (in your browser) and go
-   to **App Keys**. Create a new key of type **TT .NET SDK Client Side**
-   and allow trading.
-   - If the **Application Key Type** list offers only **"TT Core SDK /
-     TT.NET SDK Server Side"**, your user cannot make client-side keys
-     yet. Either ask Orient to allow them, or make that server-side key
-     and add the line **`TT_SDK_MODE=server`** to `.env` (step 4), so
-     the bridge logs in the way that key expects.
-   - Not **TT REST API**: TT refuses it with "is a TT REST API Key".
+NEXUS TT has two bridges and the desk works the same with either. Which
+one depends on your TT plan:
+
+| Your TT plan | App key type | **TT plan** on the Exchanges page |
+|---|---|---|
+| **TT Standard** | **TT REST API** | **TT Standard (REST)** (the default) |
+| **TT Pro** | **TT .NET SDK Client Side** | **TT Pro (.NET SDK)** |
+
+Moving to TT Pro later means a new key (with `SET-TT-KEY.bat`) and
+choosing **TT Pro** on the Exchanges page - nothing else. ("TT Core SDK
+/ TT.NET SDK Server Side" keys work only on a machine inside TT's own
+network, not on your PC.)
+
+1. Ask **Orient** for **trading allowed** on the key, on the account you
+   will trade, and for your **TT account name**, exactly as TT shows it.
+2. Log in to **TT Setup** (in your browser) and go to **App Keys**.
+   Create a new key of the type in the table above and allow trading.
 3. TT shows the key **once**, as two parts: the key and its secret. Copy
    both before you close the page.
-4. Put them in `.env`:
-   - In the NEXUS TT folder, right-click the file named **`.env`** →
-     **Open with** → **Notepad**. (It has no name before the dot and is
-     made by the first start in Part 3. Do not confuse it with
-     `.env.example`, which is only the template.)
-   - Find the line `TT_APP_KEY=` and paste the key straight after the
-     `=`, as **`key:secret`**: the key, a colon, then the secret, with no
-     spaces.
-   - Find `TT_ACCOUNT=` and type your TT account name after the `=`.
-   - Leave **`TT_ENVIRONMENT=ProdSim`** as it is.
-   - **File → Save**, then close Notepad.
+4. In the NEXUS TT folder, double-click **`SET-TT-KEY.bat`**. A black
+   window asks for the **app key**, then its **secret**: paste each one
+   (right-click pastes) and press Enter. **Nothing appears as you paste -
+   that is on purpose.** It says **Saved** when done.
+   - You can also paste both at once as `key:secret`.
+   - The first time, `START-TRADING.bat` offers the same: "There is no
+     TT app key on this PC yet. Enter it now [Y,N]?" - press **Y**.
+   - To replace the key later, run `SET-TT-KEY.bat` again, then close
+     the bridge window and start `START-BRIDGE.bat` so it logs in with
+     the new key.
 
-It should look like this (with your own values):
+Your TT plan, account and environment are set on the Exchanges page in
+Part 6.
 
-```
-TT_APP_KEY=abcd1234-...:wxyz9876-...
-TT_ENVIRONMENT=ProdSim
-TT_ACCOUNT=YOURACCOUNT
-```
-
-## Part 5: Install .NET and start the bridge
+## Part 5: Start the bridge
 
 The **bridge** is a small program that connects NEXUS TT to TT on this
 PC. It carries TT's prices to the desk and the desk's orders to TT.
 
-1. Install the **.NET 8 SDK** from Microsoft: go to
+1. **TT Pro (`TT_BRIDGE_KIND=sdk`) only:** install the **.NET 8 SDK**
+   from Microsoft (TT Standard needs nothing more). Go to
    **dotnet.microsoft.com/download/dotnet/8.0**, and under **SDK 8.0**
    download **Windows x64 Installer**. Run it and click through.
 2. Make sure **TT is running and you are logged in**.
@@ -255,7 +256,8 @@ PC. It carries TT's prices to the desk and the desk's orders to TT.
    in `.env`, it **opens the bridge by itself** in a second black window
    titled **"NEXUS TT - bridge to TT"**. You never start the bridge
    yourself.
-   - The **first time**, the bridge builds, which takes about a minute.
+   - **TT Pro only:** the **first time**, the bridge builds, which takes
+     about a minute.
      If its window ends with **"The bridge did not build"**, copy all
      the text in that window and send it to whoever looks after NEXUS
      TT. It never contains your key.
@@ -275,8 +277,15 @@ PC. It carries TT's prices to the desk and the desk's orders to TT.
      filled in);
    - **Environment**: **ProdSim**;
    - **TT account**: your TT account name;
-   - **App key** should say **"in .env"**. If it says "not in .env",
-     go back to Part 4.
+   - **TT plan**: **TT Standard (REST)** or **TT Pro (.NET SDK)**, as in
+     Part 4;
+   - **Requests/s**: leave it blank (4) unless the bridge says TT
+     refused with "429";
+   - **App key** should say **"set"**. If it says "not set", run
+     `SET-TT-KEY.bat` (Part 4).
+   - If you changed the TT plan, environment or account, close the
+     bridge window and double-click `START-BRIDGE.bat`: the bridge reads
+     them when it starts.
 3. Click **Save**, then **Test**. Test answers in plain words: whether
    the bridge answered, on which environment and account, and what to do
    about anything that failed.
@@ -299,13 +308,14 @@ never gives a live price and never takes an order.
 
 1. You need **IB Gateway** (or TWS), logged in, and IBKR's **CME
    market-data subscriptions**, the same as for NEXUS IB.
-2. Open `.env` in Notepad (as in Part 4) and change:
-   - `IB_HISTORY=off` to **`IB_HISTORY=on`**;
-   - leave `IB_CLIENT_ID=27` (NEXUS IB uses 17, so both can share one
-     IB Gateway);
-   - for a paper account, set `IB_PAPER=true`.
-3. Save, and restart the desk (Ctrl+C in its black window, then
-   double-click `START-TRADING.bat`).
+2. On the desk's **Exchanges** page, under **IBKR price history**:
+   - tick **Use it**;
+   - **IBKR app**: IB Gateway or TWS, whichever you log into;
+   - leave **Port** blank (the app's own) and **Client id** at **27**
+     (NEXUS IB uses 17, so both can share one IB Gateway);
+   - tick **Paper account** for a paper account;
+   - click **Save**.
+3. The engine restarts by itself to pick it up.
 4. Open a ladder's **Algo** window. Under **Data**, the **History from**
    line should read **IBKR MIDPOINT** for each leg. If a leg says
    **none**, the red line under it says why. Send that line to whoever

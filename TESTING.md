@@ -83,60 +83,47 @@ This is the first time the bridge meets real TT.
 
 ### 2a. From Orient
 
-- The **"Can create TT .NET SDK Client Side key"** permission on your TT
-  user, with **trading allowed** for that key on the account NEXUS TT
+- A **TT REST API** app key (TT Standard) or a **TT .NET SDK Client
+  Side** key (TT Pro), with **trading allowed** on the account NEXUS TT
   trades.
 - Your **TT account name**, as TT shows it.
 - Confirmation of any **non-display** CME market-data fees.
 
-### 2b. The app key, in `.env` only
+### 2b. The app key, with SET-TT-KEY.bat
 
-Create the key in **TT Setup → App Keys**. Open `.env` (beside
-`config.json`) in Notepad and add:
+Create the key in **TT Setup → App Keys**. Double-click
+**`SET-TT-KEY.bat`** and paste the key, then its secret (nothing is
+shown as you paste). Nobody opens `.env` by hand.
 
-```
-TT_APP_KEY=key:secret
-TT_ENVIRONMENT=ProdSim
-TT_ACCOUNT=<your TT account>
-```
-
-**The key goes in `.env` and nowhere else:** never on a page, in
+**The key is entered there and nowhere else:** never on a page, in
 `config.json`, a chat, an email or a screenshot. The Exchanges page only
-shows *whether* `.env` holds one.
+shows *whether* a key is set.
 
-### 2c. Build and start the bridge
+### 2c. The bridge
 
-Install the **.NET 8 SDK**. In a terminal, in the `Nexus-TT` folder, run
-these one after another:
-
-```bash
-cd ttbridge
-```
-
-```bash
-dotnet build -c Release
-```
-
-```bash
-dotnet run -c Release -- ..\.env 8040
-```
-
-It should print:
+`START-TRADING.bat` opens the bridge in its own window once a key is
+set. Which bridge follows the **TT plan** on the Exchanges page: TT
+Standard runs the REST bridge (`ttrest\`), TT Pro the .NET SDK bridge
+(`ttbridge\`, built every start - needs the .NET 8 SDK). It should
+print:
 
 ```
-[ttbridge] TT environment ProdSim, listening on 127.0.0.1:8040
+[ttrest] TT environment ProdSim, REST API, listening on 127.0.0.1:8040
 ```
 
-Leave that window open. If the build fails, copy the error text into the
-report (it never contains the key).
+then **TT is up**, or TT's own reason. Leave that window open. If the
+SDK bridge fails to build, copy the error text into the report (it never
+contains the key).
 
 ### 2d. Connect the desk
 
 1. Start the desk (`START-TRADING.bat`) and open **Exchanges**.
-2. On the **TT** row, set **Source** to **TT** and **Environment** to
-   **ProdSim**, then press **Save**.
+2. On the **TT** row, set **Source** to **TT**, **Environment** to
+   **ProdSim**, your **TT account** and **TT plan**, then press
+   **Save**. Restart the bridge window if you changed the plan,
+   environment or account.
 3. Press **Test**. It says whether the bridge answered, on which
-   environment and account, and whether `.env` holds a key. Each failure
+   environment and account, and whether a key is set. Each failure
    comes with what to do.
 4. Restart the desk. The badge at the top right should read
    **TT CONNECTED · ProdSim**.

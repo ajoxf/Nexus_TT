@@ -163,7 +163,7 @@ def test_IBKR_history_off_asks_nothing_and_says_how_to_turn_it_on(made,
     h = TTHistory(FakeTT([TT_CL]), ib_settings=OFF,
                   ib_factory=lambda s: made.append(1) or gateway_feed(gateway))
     assert h.rates('500', 15, 5) is None
-    assert 'IB_HISTORY=on' in h.history_note['500']
+    assert 'Exchanges page' in h.history_note['500']
     assert made == []
 
 
@@ -221,7 +221,7 @@ def test_CONTROL_a_leg_with_no_history_says_why(made, gateway):
     leg = LocalLeg(TTHistory(FakeTT([TT_CL]), ib_settings=OFF))
     assert leg.rates('500', 15, 5) is None
     source, note = leg.history_from('500')
-    assert source is None and 'IB_HISTORY=on' in note
+    assert source is None and 'Exchanges page' in note
 
 
 def test_a_price_source_with_no_fallback_names_itself():

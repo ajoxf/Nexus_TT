@@ -163,7 +163,8 @@ class TTHistory:
         bars - or None, with the why in `ib_note`."""
         if not self.ib_settings.enabled:
             self.ib_note = ('TT gives no price history, and IBKR history '
-                            'is off - set IB_HISTORY=on in .env and log '
+                            'is off - switch it on under IBKR price '
+                            'history on the Exchanges page and log '
                             'into IB Gateway, as for NEXUS IB')
             return None
         with self._ib_lock:

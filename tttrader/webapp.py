@@ -1180,8 +1180,9 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
         for secret in ('app_key', 'secret', 'api_key', 'password'):
             if payload.get(secret):
                 return jsonify({'ok': False, 'error':
-                                'the TT app key goes in .env by hand '
-                                '(TT_APP_KEY) - never through this page'}), \
+                                'the TT app key is never sent through '
+                                'this page - double-click SET-TT-KEY.bat '
+                                'on this PC'}), \
                     400
         account = raw['accounts'].setdefault(name, {})
         account['exchange'] = exchange
@@ -1207,10 +1208,28 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
                 return jsonify({'ok': False, 'error': 'the TT account is '
                                                       'its name as TT shows '
                                                       'it'}), 400
+            # The TT plan picks the bridge: Standard -> REST, Pro -> SDK.
+            kind = str(payload.get('bridge_kind') or '').strip().lower()
+            if kind and kind not in ('rest', 'sdk'):
+                return jsonify({'ok': False, 'error': 'the TT plan is '
+                                'rest (TT Standard) or sdk (TT Pro)'}), 400
+            per_second = str(payload.get('rest_per_second') or '').strip()
+            if per_second:
+                try:
+                    number = float(per_second)
+                except ValueError:
+                    number = 0
+                if not 0.2 <= number <= 50:
+                    return jsonify({'ok': False, 'error': 'requests a '
+                                    'second is a number from 0.2 to 50 - '
+                                    'or blank for 4'}), 400
             for key, field, value in (('TT_BRIDGE_HOST', 'host', host),
                                       ('TT_BRIDGE_PORT', 'port', port),
                                       ('TT_ENVIRONMENT', 'environment', env),
-                                      ('TT_ACCOUNT', 'tt_account', login)):
+                                      ('TT_ACCOUNT', 'tt_account', login),
+                                      ('TT_BRIDGE_KIND', 'bridge_kind', kind),
+                                      ('TT_REST_PER_SECOND',
+                                       'rest_per_second', per_second)):
                 if field in payload:
                     cfg.write_env_value(env_path, key, value)
         cfg.save_raw(config_path, raw)
@@ -1218,7 +1237,9 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
                         'exchange': account['exchange'],
                         'restart_required': True,
                         'note': 'saved — the engine restarts by itself to '
-                                'pick it up'})
+                                'pick it up; a changed TT plan, environment '
+                                'or account reaches TT when the bridge '
+                                'window is started again'})
 
     def account_config(name):
         raw = cfg.load_raw(config_path)
@@ -1431,6 +1452,54 @@ def create_app(status_path='status.json', command_path='commands.jsonl',
         else:
             note = 'saved - enter the bot token to start the bot'
         return jsonify(telegram_status(note))
+
+    # -- IBKR price history: the settings NEXUS IB reads, none secret ----
+
+    def ib_history_status(note=None):
+        from . import ib_history
+        s = ib_history.settings()
+        body = {'ok': True, 'enabled': s.enabled, 'app': s.app,
+                'host': s.host, 'port': s.port,
+                'port_set': bool(os.environ.get('IB_PORT', '').strip()),
+                'client_id': s.client_id, 'paper': s.paper}
+        if note:
+            body['note'] = note
+        return body
+
+    @app.get('/api/ib-history')
+    def api_ib_history():
+        return jsonify(ib_history_status())
+
+    @app.post('/api/ib-history')
+    def api_save_ib_history():
+        """IB_HISTORY, IB_APP, IB_PORT, IB_CLIENT_ID, IB_PAPER - into .env,
+        so nobody opens it by hand. History only: IBKR never gives a live
+        price or takes an order here."""
+        payload = request.get_json(silent=True) or {}
+        app_name = str(payload.get('app') or 'GATEWAY').strip().upper()
+        if app_name not in ('GATEWAY', 'TWS'):
+            return jsonify({'ok': False, 'error':
+                            'the IBKR app is IB Gateway or TWS'}), 400
+        port = str(payload.get('port') or '').strip()
+        if port and not (port.isdigit() and 0 < int(port) < 65536):
+            return jsonify({'ok': False, 'error': 'the port is a number - '
+                            'or blank for the app\'s own'}), 400
+        client_id = str(payload.get('client_id') or '').strip()
+        if client_id and not client_id.isdigit():
+            return jsonify({'ok': False, 'error': 'the client id is a '
+                            'number no other program on that IB Gateway '
+                            'uses (NEXUS IB uses 17)'}), 400
+        if client_id == '17':
+            return jsonify({'ok': False, 'error': 'client id 17 is NEXUS '
+                            'IB\'s - pick another, e.g. 27'}), 400
+        for key, value in (
+                ('IB_HISTORY', 'on' if payload.get('enabled') else 'off'),
+                ('IB_APP', app_name), ('IB_PORT', port),
+                ('IB_CLIENT_ID', client_id or '27'),
+                ('IB_PAPER', 'true' if payload.get('paper') else 'false')):
+            cfg.write_env_value(env_path, key, value)
+        return jsonify(ib_history_status(
+            'saved - the engine restarts by itself to pick it up'))
 
     @app.post('/api/telegram/test')
     def api_test_telegram():
