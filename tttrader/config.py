@@ -524,6 +524,23 @@ class AccountConfig:
         return bool(os.environ.get('TT_APP_KEY', '').strip())
 
     @property
+    def bridge_kind(self):
+        """Which bridge START-BRIDGE.bat starts (TT_BRIDGE_KIND): 'rest'
+        (TT Standard, TT's REST API) or 'sdk' (TT Pro, the .NET SDK)."""
+        word = os.environ.get('TT_BRIDGE_KIND', '').strip().lower()
+        return 'sdk' if word == 'sdk' else 'rest'
+
+    @property
+    def rest_per_second(self):
+        """The REST bridge's request limit (TT_REST_PER_SECOND), or None
+        for the bridge's own default."""
+        try:
+            value = float(os.environ.get('TT_REST_PER_SECOND', '').strip())
+        except ValueError:
+            return None
+        return value if value > 0 else None
+
+    @property
     def tt_account(self):
         """The TT account the bridge trades (TT_ACCOUNT), as TT names
         it; None until it is set."""
@@ -533,7 +550,9 @@ class AccountConfig:
         return {'exchange': self.exchange, 'host': self.host,
                 'port': self.port, 'environment': self.environment,
                 'tt_account': self.tt_account, 'paper': self.paper,
-                'has_api_key': self.has_api_key}
+                'has_api_key': self.has_api_key,
+                'bridge_kind': self.bridge_kind,
+                'rest_per_second': self.rest_per_second}
 
     def to_dict(self):
         return {'exchange': self.exchange}

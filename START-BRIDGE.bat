@@ -43,9 +43,10 @@ if not errorlevel 1 (
   exit /b 1
 )
 
-REM  Which bridge: TT_BRIDGE_KIND in .env, rest unless it says sdk.
+REM  Which bridge: TT_BRIDGE_KIND in .env, rest unless it says sdk. %%~b
+REM  drops the quotes the Exchanges page writes ("sdk").
 set "KIND=rest"
-for /f "tokens=1,* delims==" %%a in ('findstr /b /c:"TT_BRIDGE_KIND=" .env') do set "KIND=%%b"
+for /f "tokens=1,* delims==" %%a in ('findstr /b /c:"TT_BRIDGE_KIND=" .env') do set "KIND=%%~b"
 if /i "%KIND%"=="sdk" goto sdk
 
 REM --- TT Standard: the REST bridge -------------------------------------

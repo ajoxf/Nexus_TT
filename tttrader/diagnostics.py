@@ -393,8 +393,9 @@ def check_tt(checklist, name, account, open_feed):
                            'API key on TT Standard (TT_BRIDGE_KIND=rest), a '
                            'TT .NET SDK Client Side key on TT Pro '
                            '(TT_BRIDGE_KIND=sdk)',
-                           'put it in .env as TT_APP_KEY=... on this PC - '
-                           'never in config.json, never in a chat'])
+                           'double-click SET-TT-KEY.bat on this PC and '
+                           'paste it there - never on a web page, never '
+                           'in a chat'])
     else:
         checklist.add(scope, 'app key', PASS,
                       'a TT app key is in .env (its value is never shown)')

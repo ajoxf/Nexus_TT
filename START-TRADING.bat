@@ -135,6 +135,16 @@ REM  so the trader double-clicks this file alone. Only when .env holds
 REM  a TT app key (on the simulator there is nothing to bridge), and
 REM  never a second copy. The bridge window shows TT's answer to the
 REM  login; leave it open - closing it cuts the desk off from TT.
+REM  No key yet: ask for it here, so nobody opens .env by hand. It
+REM  answers No by itself after 30 seconds, so an automatic restart
+REM  never waits on a question.
+findstr /r /c:"^TT_APP_KEY=..*" .env >nul 2>&1
+if errorlevel 1 (
+  echo.
+  echo   There is no TT app key on this PC yet.
+  choice /c YN /t 30 /d N /m "  Enter it now"
+  if not errorlevel 2 %PY% tools\set_tt_key.py "%~dp0.env"
+)
 findstr /r /c:"^TT_APP_KEY=..*" .env >nul 2>&1
 if not errorlevel 1 (
   netstat -an | find "127.0.0.1:8040" | find "LISTENING" >nul

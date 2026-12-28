@@ -537,6 +537,9 @@ def test_the_bridge_kind_in_env_chooses_rest_or_the_sdk():
     # TT Standard gives the REST API only; TT Pro the .NET SDK (28 Dec).
     bat = _bat('START-BRIDGE.bat')
     assert 'findstr /b /c:"TT_BRIDGE_KIND=" .env' in bat
+    # The page writes TT_BRIDGE_KIND="sdk": the quotes must not stop a
+    # match, or TT Pro would silently start the REST bridge.
+    assert 'set "KIND=%%~b"' in bat
     assert bat.index('set "KIND=rest"') < bat.index('if /i "%KIND%"=="sdk"')
     rest = bat.index('-m ttrest "%~dp0.env" 8040')
     sdk = bat.index(':sdk')

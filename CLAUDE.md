@@ -46,7 +46,10 @@ REST pages, and its orders stay OFF (`ORDERS_CHECKED`) until then.
 - **Credentials live only in `.env`** — the TT app key (`TT_APP_KEY`) is
   read by the bridge alone, never by this program, never typed on a
   page, never in code, config, chat or a log line. The screen says only
-  WHETHER `.env` holds one. Personal details never go into code, config,
+  WHETHER `.env` holds one. It is entered with `SET-TT-KEY.bat`
+  (`tools/set_tt_key.py`, input hidden) on the PC. **Nobody edits `.env`
+  by hand** (trader, 28 Dec): every other setting is on the Exchanges
+  page. Personal details never go into code, config,
   logs or the screen.
 - **The spread is `Leg B - beta x Leg A`**, built from the MID OF EACH
   LEG'S BOOK, never the last trade. Triggers read the EXECUTABLE side
