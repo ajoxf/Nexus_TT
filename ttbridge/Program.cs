@@ -93,6 +93,10 @@ namespace NexusTTBridge
         private readonly Dictionary<string, PriceSubscription> _prices = new Dictionary<string, PriceSubscription>();
         private readonly ConcurrentQueue<Action> _pending = new ConcurrentQueue<Action>();
         private string[] _secret = new string[0];   // only to blank it out of a printed line
+        // TT's last word, blanked, for a desk that connects after TT spoke:
+        // TT refuses a key once, at the start, and the desk usually comes
+        // later - it must see TT's reason, not "waiting for TT".
+        private volatile string _lastStatus = "waiting for TT";
 
         public Bridge(WorkerDispatcher dispatcher, int port, string environment, string accountName, bool serverMode)
         {
@@ -320,7 +324,7 @@ namespace NexusTTBridge
                     ["version"] = ProtocolVersion, ["environment"] = _environment,
                     ["account"] = _accountName,
                 });
-                Send(client, StatusMessage(_ready, _ready ? "TT is up" : "waiting for TT"));
+                Send(client, StatusMessage(_ready, _ready ? "TT is up" : _lastStatus));
                 try
                 {
                     string line;
@@ -414,9 +418,10 @@ namespace NexusTTBridge
             foreach (string part in _secret)
                 if (part.Length >= 4) shown = shown.Replace(part, "[key]");
             Console.WriteLine("[ttbridge] " + shown);
+            _lastStatus = shown;
             List<Client> all;
             lock (_clients) all = new List<Client>(_clients);
-            foreach (Client client in all) Send(client, StatusMessage(up, text));
+            foreach (Client client in all) Send(client, StatusMessage(up, shown));
         }
 
         private void Push(string key, Dictionary<string, object> message)

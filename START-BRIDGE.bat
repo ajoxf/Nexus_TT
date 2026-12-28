@@ -15,7 +15,7 @@ chcp 65001 >nul
 title NEXUS TT - bridge to TT
 cd /d "%~dp0"
 
-set "EXE=ttbridge\bin\Release\net8.0-windows\NexusTTBridge.exe"
+set "EXE=ttbridge\bin\Release\net472\NexusTTBridge.exe"
 
 if not exist ".env" (
   echo.

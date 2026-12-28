@@ -172,7 +172,7 @@ REM  Test button says what answered. No TT password is kept here.
 
 
 REM --- 5. The safety tests ---------------------------------------------
-echo   Running the safety tests (about 20 seconds)...
+echo   Running the safety tests (a few minutes - let them finish)...
 %PY% -m pytest tests -q
 if errorlevel 1 (
   echo.
