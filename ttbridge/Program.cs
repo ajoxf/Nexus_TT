@@ -46,16 +46,21 @@ namespace NexusTTBridge
             string key = env.TryGetValue("TT_APP_KEY", out var k) ? k : "";
             string environment = env.TryGetValue("TT_ENVIRONMENT", out var e) && e != "" ? e : "ProdSim";
             string account = env.TryGetValue("TT_ACCOUNT", out var a) ? a : "";
+            // TT's app key types: a "TT.NET SDK Client Side" key logs in in
+            // client mode; a "TT Core SDK / TT.NET SDK Server Side" key in
+            // server mode. TT says which one a key is if they do not match.
+            string mode = env.TryGetValue("TT_SDK_MODE", out var m) && m.Trim().ToLowerInvariant() == "server"
+                ? "server" : "client";
             if (key == "")
             {
                 Console.WriteLine($"[ttbridge] no TT_APP_KEY in {Path.GetFullPath(envPath)} - "
                     + "create the key in TT Setup and put it there (never in chat).");
                 return 1;
             }
-            Console.WriteLine($"[ttbridge] TT environment {environment}, listening on 127.0.0.1:{port}");
+            Console.WriteLine($"[ttbridge] TT environment {environment}, {mode} mode, listening on 127.0.0.1:{port}");
             using (WorkerDispatcher dispatcher = Dispatcher.AttachWorkerDispatcher())
             {
-                var bridge = new Bridge(dispatcher, port, environment, account);
+                var bridge = new Bridge(dispatcher, port, environment, account, mode == "server");
                 dispatcher.DispatchAction(() => bridge.Start(key));
                 dispatcher.Run();
             }
@@ -79,6 +84,7 @@ namespace NexusTTBridge
         private readonly int _port;
         private readonly string _environment;
         private readonly string _accountName;
+        private readonly bool _serverMode;
         private TTAPI _api;
         private bool _ready;
         private Orders _orders;
@@ -88,8 +94,9 @@ namespace NexusTTBridge
         private readonly ConcurrentQueue<Action> _pending = new ConcurrentQueue<Action>();
         private string[] _secret = new string[0];   // only to blank it out of a printed line
 
-        public Bridge(WorkerDispatcher dispatcher, int port, string environment, string accountName)
+        public Bridge(WorkerDispatcher dispatcher, int port, string environment, string accountName, bool serverMode)
         {
+            _serverMode = serverMode;
             _dispatcher = dispatcher;
             _port = port;
             _environment = environment;
@@ -106,7 +113,9 @@ namespace NexusTTBridge
                 _environment == "ProdLive" ? ServiceEnvironment.ProdLive
                 : _environment == "UatCert" ? ServiceEnvironment.UatCert
                 : ServiceEnvironment.ProdSim;
-            var options = new TTAPIOptions(where, appKey, 5000);
+            var options = new TTAPIOptions(
+                _serverMode ? TTAPIOptions.SDKMode.Server : TTAPIOptions.SDKMode.Client,
+                where, appKey, 5000);
             TTAPI.CreateTTAPI(Dispatcher.Current, options, new ApiInitializeHandler(OnApiCreated));
             new Thread(Listen) { IsBackground = true, Name = "nexus-listener" }.Start();
         }
