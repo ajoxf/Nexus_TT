@@ -3,8 +3,9 @@ REM  NEXUS TT - start the Nexus TT bridge. Double-click this BEFORE
 REM  START-TRADING.bat, with TT logged in on this PC, and leave its window
 REM  open while you trade: it carries TT's prices and the desk's orders.
 REM
-REM  The first time, it builds the bridge (needs the .NET 8 SDK, about a
-REM  minute). After that it only starts it. It reads your TT app key from
+REM  It builds the bridge each time it starts (needs the .NET 8 SDK: about
+REM  a minute the first time, seconds after that), so a "git pull" is
+REM  always what runs. It reads your TT app key from
 REM  .env in this folder - the key is never shown here.
 REM
 REM  Plain ASCII on purpose, like START-TRADING.bat.
@@ -26,31 +27,48 @@ if not exist ".env" (
   exit /b 1
 )
 
-if not exist "%EXE%" (
-  where dotnet >nul 2>nul
-  if errorlevel 1 (
-    echo.
-    echo   [X] The .NET 8 SDK is not installed on this PC.
-    echo       Install ".NET 8.0 SDK, Windows x64" from Microsoft
-    echo       ^(dotnet.microsoft.com/download/dotnet/8.0^), then
-    echo       double-click this file again.
-    echo.
-    pause
-    exit /b 1
-  )
+tasklist /fi "imagename eq NexusTTBridge.exe" 2>nul | find /i "NexusTTBridge.exe" >nul
+if not errorlevel 1 (
   echo.
-  echo   Building the Nexus TT bridge - the first time only, about a minute.
+  echo   [X] The Nexus TT bridge is already running in another window.
+  echo       Use that window, or stop it there with Ctrl+C first.
   echo.
-  dotnet build ttbridge -c Release
-  if errorlevel 1 (
-    echo.
-    echo   [X] The bridge did not build. Copy ALL the text above and send it
-    echo       to whoever maintains NEXUS TT. It never contains your key.
-    echo.
-    pause
-    exit /b 1
-  )
+  pause
+  exit /b 1
 )
+
+REM  Built EVERY start, not only the first: after a "git pull" the old
+REM  exe would otherwise keep running the old code. dotnet only rebuilds
+REM  what changed, so after the first time this takes a few seconds.
+where dotnet >nul 2>nul
+if errorlevel 1 (
+  if exist "%EXE%" goto built
+  echo.
+  echo   [X] The .NET 8 SDK is not installed on this PC.
+  echo       Install ".NET 8.0 SDK, Windows x64" from Microsoft
+  echo       ^(dotnet.microsoft.com/download/dotnet/8.0^), then
+  echo       double-click this file again.
+  echo.
+  pause
+  exit /b 1
+)
+echo.
+if exist "%EXE%" (
+  echo   Bringing the Nexus TT bridge up to date - a few seconds.
+) else (
+  echo   Building the Nexus TT bridge - the first time only, about a minute.
+)
+echo.
+dotnet build ttbridge -c Release -nologo -v q
+if errorlevel 1 (
+  echo.
+  echo   [X] The bridge did not build. Copy ALL the text above and send it
+  echo       to whoever maintains NEXUS TT. It never contains your key.
+  echo.
+  pause
+  exit /b 1
+)
+:built
 
 if not exist "%EXE%" (
   echo.

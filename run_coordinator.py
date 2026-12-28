@@ -26,35 +26,51 @@ from tttrader.shutdown import should_close
 from tttrader.tt_broker import make_broker
 
 
-def build_legs(config):
+def build_legs(config, connect=None):
     """One leg per account. An account that does not answer is simply
     absent - NOT fatal: `leg_factory` tries it again."""
+    connect = connect or leg_factory(config)
     legs = {}
-    for name, account in config.accounts.items():
-        leg = feed_leg(account)
+    for name in config.accounts:
+        leg = connect(name)
         if leg is not None:
             legs[name] = leg
     return legs
 
 
-def feed_leg(account):
+def feed_leg(account, waiting=None):
     """TT (through the bridge) or the simulator, as a leg. None when it
-    does not answer - retried later by `leg_factory`."""
-    leg = LocalLeg(make_broker(account))
+    does not answer - retried later by `leg_factory`.
+
+    `waiting` holds the leg of an account that has not answered yet, and
+    the retry asks THAT leg again. A new broker per retry would open a
+    new bridge connection every LEG_RETRY_SEC and never close the old
+    one: the bridge filled with connections while TT was still logging
+    in. The bridge client reconnects by itself, so the one leg turns up
+    as soon as TT says it is ready."""
+    waiting = {} if waiting is None else waiting
+    leg = waiting.get(account.name)
+    if leg is None:
+        leg = LocalLeg(make_broker(account))
     if leg.connect():
+        waiting.pop(account.name, None)
         logging.info("account '%s' connected (%s)", account.name,
                      account.exchange)
         return leg
+    waiting[account.name] = leg
     logging.error("account '%s' did not connect: %s", account.name,
                   getattr(leg.broker, 'last_error', None) or 'no answer')
     return None
 
 
 def leg_factory(config):
-    """Try ONCE to bring up an account that was not answering."""
+    """Try ONCE to bring up an account that was not answering, on the
+    same waiting connection as the time before."""
+    waiting = {}
+
     def connect(name):
         account = config.accounts.get(name)
-        return feed_leg(account) if account is not None else None
+        return feed_leg(account, waiting) if account is not None else None
     return connect
 
 
@@ -74,7 +90,8 @@ def main():
     logsetup.setup('coordinator')
 
     config = TraderConfig.from_file(args.config)
-    legs = build_legs(config)
+    connect = leg_factory(config)
+    legs = build_legs(config, connect)
     if not legs:
         logging.error(
             'TT did not answer yet — starting anyway, and retrying. Is the '
@@ -82,7 +99,7 @@ def main():
 
     coordinator = Coordinator(config, legs, status_path=args.status,
                               store=Store(args.db),
-                              leg_factory=leg_factory(config))
+                              leg_factory=connect)
     # PRIME before the first drain: a command written to a process that
     # is gone must not be replayed now, at today's prices.
     runner = CommandRunner(coordinator, args.commands, args.results)

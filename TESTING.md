@@ -24,7 +24,7 @@ trader's typed go-ahead. The desk never moves to ProdLive by itself.
 
 A trader setting up for the first time should follow
 `SETUP-FOR-TRADERS.md` instead; it covers the same stages in plain
-words and uses `START-BRIDGE.bat` to build and start the bridge.
+words and has `START-TRADING.bat` build and start the bridge in its own window.
 
 
 You need **Python 3.11, 64-bit**, from python.org, with **"Add python.exe
