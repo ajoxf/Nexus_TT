@@ -60,7 +60,13 @@ namespace NexusTTBridge
             Console.WriteLine($"[ttbridge] TT environment {environment}, {mode} mode, listening on 127.0.0.1:{port}");
             using (WorkerDispatcher dispatcher = Dispatcher.AttachWorkerDispatcher())
             {
-                var bridge = new Bridge(dispatcher, port, environment, account, mode == "server");
+                // TT's own log, where the SDK writes why it would not start
+                // ("CoreSDK failed to initialize. Please see the log file"):
+                // in NEXUS TT's logs folder, beside the desk's own logs.
+                string sdkLogs = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(envPath)), "logs", "ttsdk");
+                Directory.CreateDirectory(sdkLogs);
+                Console.WriteLine($"[ttbridge] TT's own log is in {sdkLogs}");
+                var bridge = new Bridge(dispatcher, port, environment, account, mode == "server", sdkLogs);
                 dispatcher.DispatchAction(() => bridge.Start(key));
                 dispatcher.Run();
             }
@@ -85,6 +91,7 @@ namespace NexusTTBridge
         private readonly string _environment;
         private readonly string _accountName;
         private readonly bool _serverMode;
+        private readonly string _sdkLogs;
         private TTAPI _api;
         private bool _ready;
         private Orders _orders;
@@ -98,9 +105,10 @@ namespace NexusTTBridge
         // later - it must see TT's reason, not "waiting for TT".
         private volatile string _lastStatus = "waiting for TT";
 
-        public Bridge(WorkerDispatcher dispatcher, int port, string environment, string accountName, bool serverMode)
+        public Bridge(WorkerDispatcher dispatcher, int port, string environment, string accountName, bool serverMode, string sdkLogs)
         {
             _serverMode = serverMode;
+            _sdkLogs = sdkLogs;
             _dispatcher = dispatcher;
             _port = port;
             _environment = environment;
@@ -119,7 +127,11 @@ namespace NexusTTBridge
                 : ServiceEnvironment.ProdSim;
             var options = new TTAPIOptions(
                 _serverMode ? TTAPIOptions.SDKMode.Server : TTAPIOptions.SDKMode.Client,
-                where, appKey, 5000);
+                where, appKey, 5000)
+            {
+                LogFileFolder = _sdkLogs,
+                LogDaysToKeep = 7,
+            };
             TTAPI.CreateTTAPI(Dispatcher.Current, options, new ApiInitializeHandler(OnApiCreated));
             new Thread(Listen) { IsBackground = true, Name = "nexus-listener" }.Start();
         }
