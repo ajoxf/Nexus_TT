@@ -255,3 +255,32 @@ def test_CONTROL_a_typed_key_does_not_touch_the_clipboard(tmp_path):
     assert code == 0 and forgot == []
     assert 'clipboard' not in said.split('EASIEST')[-1].split(
         'Pick the same')[-1]
+
+
+# -- 29 Dec: TT Setup's page copies more than the key ---------------------
+
+@pytest.mark.parametrize('copied', [
+    f'Secret\n{KEY}:{SECRET}\n',
+    f'Key {KEY}\tSecret {SECRET}',
+    f'{KEY}\r\n{SECRET}',
+    f'App key secret:  {KEY} : {SECRET}  (copy it now)',
+])
+def test_the_key_is_found_in_what_tt_setup_copied(tmp_path, copied):
+    env = _env(tmp_path)
+    code, said = _run(env, [''], clipboard=[copied])
+    assert code == 0, said
+    assert f'TT_APP_KEY="{KEY}:{SECRET}"' in env.read_text(encoding='utf-8')
+    assert KEY not in said and SECRET not in said
+
+
+@pytest.mark.parametrize('copied', [
+    f'{KEY}:{SECRET} and {SECRET}:{KEY}',          # two pairs
+    f'{KEY} {SECRET} 11111111-2222-3333-4444-555555555555',  # three ids
+    'some words that are not a key at all',
+])
+def test_CONTROL_nothing_is_guessed_when_it_is_not_clear(tmp_path, copied):
+    env = _env(tmp_path)
+    code, said = _run(env, [''] * 3, clipboard=[copied] * 3)
+    assert code == 1 and 'pieces of text' in said
+    assert 'TT_APP_KEY' not in env.read_text(encoding='utf-8')
+    assert KEY not in said and SECRET not in said
