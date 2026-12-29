@@ -179,9 +179,18 @@ class TTRest:
         except ValueError:
             answer = None
         if response.status_code >= 400:
+            # TT's gateway names WHY in a header (a refused key and an
+            # address that does not exist are both "Forbidden" in the
+            # body, 29 Dec), and the request id lets TT find the call.
+            why = response.headers.get('x-amzn-ErrorType') or ''
+            why = why.split(':', 1)[0].strip()
+            asked = response.headers.get('x-amzn-RequestId') or ''
             raise TTError(self.blank(
                 f'TT: {_words(answer) or response.text[:200]} '
-                f'(HTTP {response.status_code})'))
+                f'(HTTP {response.status_code}'
+                + (f', {why}' if why else '')
+                + f', {method} {path}'
+                + (f', TT request id {asked}' if asked else '') + ')'))
         if isinstance(answer, dict) and str(answer.get('status', 'Ok')) \
                 .lower() not in ('ok', '200', 'success'):
             raise TTError(self.blank(f'TT: {_words(answer)}'))

@@ -200,3 +200,16 @@ def test_CONTROL_once_checked_an_order_reaches_tt(fake):
     finally:
         client.shutdown()
         server.stop()
+
+
+def test_a_forbidden_login_says_the_gateways_reason_and_the_address(fake):
+    # 29 Dec, on the trading PC: "TT: Forbidden (HTTP 403)" alone could not
+    # tell a refused key from a wrong address.
+    fake.forbid_login = True
+    rest = TTRest(APP_KEY, 'ProdSim', base=fake.base, per_second=0)
+    with pytest.raises(TTError) as refused:
+        rest.login()
+    words = str(refused.value)
+    assert 'ForbiddenException' in words and 'req-42' in words
+    assert 'POST /ttid/ext_prod_sim/token' in words
+    assert KEY not in words and SECRET not in words

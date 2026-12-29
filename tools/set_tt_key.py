@@ -22,30 +22,101 @@ if ROOT not in sys.path:
 
 from tttrader import config as cfg  # noqa: E402
 
-#: Letters, digits and dashes: what TT's keys and secrets are made of.
-PART = re.compile(r'^[A-Za-z0-9\-_]{8,}$')
+#: A key or secret: at least 8 visible characters, no spaces, no colon
+#: (the colon joins the two).
+PART = re.compile(r'^[!-9;-~]{8,}$')
+
+
+def problem(part, what):
+    """What is wrong with `part`, in words that never repeat it."""
+    if not part:
+        return f'the {what} was empty'
+    if '\x16' in part:
+        return ('Ctrl+V does not paste in this window - copy the key in '
+                'TT Setup, then just press Enter here (or right-click to '
+                'paste)')
+    if any(ch.isspace() for ch in part):
+        return f'the {what} has a space or a line break inside it'
+    if any(ord(ch) < 32 or ord(ch) > 126 for ch in part):
+        return (f'the {what} has an invisible or unusual character in it '
+                '- copy it again from TT Setup')
+    if len(part) < 8:
+        return (f'the {what} is only {len(part)} characters - copy the '
+                'whole value from TT Setup')
+    if not PART.match(part):
+        return f'the {what} does not look like TT\'s - copy it again'
+    return None
 
 
 def check(key, secret):
     """Why `key` / `secret` cannot be TT's, or None. Never repeats them."""
-    if not key or not secret:
-        return 'both the key and its secret are needed'
-    if not PART.match(key):
-        return ('the key does not look like a TT app key (letters, digits '
-                'and dashes, no spaces) - copy it again from TT Setup')
-    if not PART.match(secret):
-        return ('the secret does not look like a TT secret (letters, '
-                'digits and dashes, no spaces) - copy it again from TT Setup')
+    why = problem(key, 'key') or problem(secret, 'secret')
+    if why:
+        return why
     if key == secret:
         return 'the key and the secret are the same - paste each one'
     return None
+
+
+def clean(text):
+    """What was pasted or copied, without the edges a copy brings along:
+    spaces, line breaks, quotes."""
+    return str(text or '').strip().strip('"\'').strip()
+
+
+def read_clipboard():
+    """The text on the Windows clipboard, or None. Read only when the
+    trader presses Enter on an empty line, and never shown."""
+    try:
+        import tkinter
+        root = tkinter.Tk()
+        root.withdraw()
+        try:
+            return root.clipboard_get()
+        finally:
+            root.destroy()
+    except Exception:
+        pass
+    try:
+        import subprocess
+        done = subprocess.run(['powershell', '-NoProfile', '-Command',
+                               'Get-Clipboard'], capture_output=True,
+                              text=True, timeout=10)
+        return done.stdout if done.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def clear_clipboard():
+    """The key off the clipboard once it is saved."""
+    try:
+        import tkinter
+        root = tkinter.Tk()
+        root.withdraw()
+        root.clipboard_clear()
+        root.update()
+        root.destroy()
+        return True
+    except Exception:
+        return False
 
 
 def save(env_path, key, secret):
     cfg.write_env_value(env_path, 'TT_APP_KEY', f'{key}:{secret}')
 
 
-def main(argv=None, ask=getpass.getpass, say=print):
+def _get(ask, prompt, clipboard, used):
+    typed = ask(prompt)
+    if clean(typed):
+        return clean(typed)
+    copied = clipboard()
+    if copied:
+        used.append(True)
+    return clean(copied)
+
+
+def main(argv=None, ask=getpass.getpass, say=print,
+         clipboard=read_clipboard, forget=clear_clipboard):
     argv = list(sys.argv[1:] if argv is None else argv)
     env_path = os.path.abspath(argv[0] if argv else os.path.join(ROOT,
                                                                  '.env'))
@@ -56,26 +127,43 @@ def main(argv=None, ask=getpass.getpass, say=print):
                     open(env_path, 'w', encoding='utf-8') as out:
                 out.write(f.read())
     say('')
-    say('  Enter your TT app key. What you type or paste is NOT shown -')
-    say('  that is on purpose. Right-click pastes in this window.')
-    say('  (TT Standard: a "REST API" key. TT Pro: a "TT .NET SDK Client')
+    say('  Enter your TT app key. Nothing you paste is shown - on purpose.')
+    say('')
+    say('  EASIEST: in TT Setup, copy the key (Ctrl+C) - the whole value,')
+    say('  key:secret - then come back here and just press Enter.')
+    say('  Or right-click here to paste it, then Enter. (Ctrl+V does not')
+    say('  paste in this window.)')
+    say('')
+    say('  (TT Standard: a "TT REST API" key. TT Pro: a "TT .NET SDK Client')
     say('  Side" key. Pick the same TT plan on the Exchanges page.)')
     say('')
+    used = []
     for _ in range(3):
-        key = ask('  App key, then Enter: ').strip()
-        if ':' in key:                     # pasted as key:secret
-            key, secret = (p.strip() for p in key.split(':', 1))
+        key = _get(ask, '  App key - press Enter to use the copied one: ',
+                   clipboard, used)
+        if ':' in key:                     # key:secret in one go
+            key, secret = (clean(p) for p in key.split(':', 1))
+        elif problem(key, 'key'):
+            say(f'  [X] {problem(key, "key")}.')
+            say('')
+            continue
         else:
-            secret = ask('  Its secret, then Enter: ').strip()
+            say('  Got the key. Now copy its SECRET in TT Setup.')
+            secret = _get(ask, '  Secret - press Enter to use the copied '
+                          'one: ', clipboard, used)
         why = check(key, secret)
         if why is None:
             save(env_path, key, secret)
             say('')
             say('  Saved. The key is in .env on this PC and is never shown.')
+            if used and forget():
+                say('  The clipboard was emptied, so the key is not left '
+                    'on it.')
             say('  If the bridge window is open, close it and start it again')
             say('  (START-BRIDGE.bat) so it logs in with this key.')
             return 0
         say(f'  [X] {why}.')
+        say('')
     say('  Nothing was saved.')
     return 1
 

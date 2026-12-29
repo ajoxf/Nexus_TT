@@ -27,6 +27,7 @@ class FakeTTRest:
     def __init__(self):
         self.calls = []                # (method, path, query, body)
         self.refuse_login = None       # TT's words, quoting the key
+        self.forbid_login = False      # TT's gateway says 403
         self.instruments = {GC['id']: GC, MGC['id']: MGC}
         self.prices = {GC['id']: (2650.1, 2650.3), MGC['id']: (2650.0,
                                                                2650.4)}
@@ -40,6 +41,10 @@ class FakeTTRest:
             def _reply(self, code, body):
                 data = json.dumps(body).encode('utf-8')
                 self.send_response(code)
+                if code == 403:
+                    self.send_header('x-amzn-ErrorType',
+                                     'ForbiddenException:')
+                    self.send_header('x-amzn-RequestId', 'req-42')
                 self.send_header('Content-Type', 'application/json')
                 self.send_header('Content-Length', str(len(data)))
                 self.end_headers()
@@ -73,6 +78,8 @@ class FakeTTRest:
             if self.refuse_login:
                 return 401, {'status': 'Failed',
                              'message': self.refuse_login}
+            if self.forbid_login:
+                return 403, {'message': 'Forbidden'}
             if parse_qs(body).get('app_key') != [APP_KEY] or \
                     headers.get('x-api-key') != KEY:
                 return 401, {'status': 'Failed', 'message': 'bad key'}
