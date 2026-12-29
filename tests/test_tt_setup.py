@@ -36,11 +36,15 @@ def _env(tmp_path, text='TT_ENVIRONMENT=ProdSim\nTT_ACCOUNT=TTSIM1\n'):
     return path
 
 
-def _run(env_path, answers):
+def _run(env_path, answers, clipboard=None, forgot=None):
     said = []
     answers = list(answers)
-    code = set_tt_key.main([str(env_path)], ask=lambda _: answers.pop(0),
-                           say=said.append)
+    copied = list(clipboard or [])
+    code = set_tt_key.main(
+        [str(env_path)], ask=lambda _: answers.pop(0), say=said.append,
+        clipboard=lambda: copied.pop(0) if copied else None,
+        forget=lambda: (forgot.append(True) if forgot is not None
+                        else None) or True)
     return code, '\n'.join(said)
 
 
@@ -89,7 +93,7 @@ def test_a_key_that_cannot_be_tts_is_not_saved(tmp_path, answers):
 
 def test_CONTROL_a_second_try_after_a_typo_is_saved(tmp_path):
     env = _env(tmp_path)
-    code, said = _run(env, ['typo here', SECRET, KEY, SECRET])
+    code, said = _run(env, ['typo here', KEY, SECRET])
     assert code == 0 and '[X]' in said
     assert f'TT_APP_KEY="{KEY}:{SECRET}"' in env.read_text(encoding='utf-8')
 
@@ -201,3 +205,53 @@ def test_ibkr_settings_ibkr_cannot_use_are_refused(web, payload, words):
     assert answer.status_code == 400
     assert words in answer.get_json()['error']
     assert 'IB_HISTORY' not in env.read_text(encoding='utf-8')
+
+
+# -- 29 Dec: Ctrl+V does not paste in a hidden prompt on Windows ----------
+
+def test_enter_on_an_empty_line_takes_the_copied_key(tmp_path):
+    env = _env(tmp_path)
+    forgot = []
+    code, said = _run(env, [''], clipboard=[f'  {KEY}:{SECRET}\r\n'],
+                      forgot=forgot)
+    assert code == 0, said
+    assert f'TT_APP_KEY="{KEY}:{SECRET}"' in env.read_text(encoding='utf-8')
+    assert forgot == [True] and 'clipboard was emptied' in said
+    assert KEY not in said and SECRET not in said
+
+
+def test_the_key_then_its_secret_can_each_be_copied(tmp_path):
+    env = _env(tmp_path)
+    code, said = _run(env, ['', ''], clipboard=[KEY, SECRET])
+    assert code == 0, said
+    assert f'TT_APP_KEY="{KEY}:{SECRET}"' in env.read_text(encoding='utf-8')
+
+
+def test_ctrl_v_is_named_not_called_a_bad_key(tmp_path):
+    env = _env(tmp_path)
+    code, said = _run(env, ['\x16', SECRET] * 3)
+    assert code == 1
+    assert 'Ctrl+V does not paste in this window' in said
+    assert 'TT_APP_KEY' not in env.read_text(encoding='utf-8')
+
+
+@pytest.mark.parametrize('pasted, words', [
+    ('', 'was empty'),
+    ('abc', 'only 3 characters'),
+    ('a1b2c3d4 e5f6', 'space or a line break'),
+])
+def test_each_wrong_paste_says_what_is_wrong_without_repeating_it(
+        tmp_path, pasted, words):
+    code, said = _run(_env(tmp_path), [pasted, SECRET] * 3)
+    assert code == 1 and words in said
+    if pasted:
+        assert pasted not in said
+
+
+def test_CONTROL_a_typed_key_does_not_touch_the_clipboard(tmp_path):
+    forgot = []
+    code, said = _run(_env(tmp_path), [KEY, SECRET], clipboard=['junk'],
+                      forgot=forgot)
+    assert code == 0 and forgot == []
+    assert 'clipboard' not in said.split('EASIEST')[-1].split(
+        'Pick the same')[-1]
