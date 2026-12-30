@@ -101,6 +101,48 @@ def clear_clipboard():
         return False
 
 
+#: TT's keys and secrets are ids like 1a2b3c4d-1a2b-1a2b-1a2b-1a2b3c4d5e6f.
+_ID = r'[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-' \
+      r'[0-9A-Fa-f]{12}'
+_EDGE_L, _EDGE_R = r'(?<![0-9A-Za-z\-])', r'(?![0-9A-Za-z\-])'
+PAIR = re.compile(_EDGE_L + '(' + _ID + r')\s*:\s*(' + _ID + ')' + _EDGE_R)
+ONE = re.compile(_EDGE_L + '(' + _ID + ')' + _EDGE_R)
+
+
+def pick(text):
+    """(key, secret) out of text copied from TT Setup with more around
+    it (29 Dec: a label, a line break) - only when it is unambiguous: ONE
+    key:secret, or exactly two ids. Otherwise (None, None). Never
+    guesses between candidates."""
+    text = str(text or '')
+    pairs = list(dict.fromkeys(PAIR.findall(text)))
+    if len(pairs) == 1:
+        return pairs[0]
+    if pairs:
+        return None, None
+    ids = list(dict.fromkeys(ONE.findall(text)))
+    if len(ids) == 2:
+        return ids[0], ids[1]
+    return None, None
+
+
+def one_id(text):
+    """The ONE TT id in text, or None."""
+    ids = list(dict.fromkeys(ONE.findall(str(text or ''))))
+    return ids[0] if len(ids) == 1 else None
+
+
+def shape(text):
+    """What was copied, described without any of it: how many pieces,
+    how long each, whether a colon is there."""
+    pieces = str(text or '').split()
+    lengths = ', '.join(str(len(p)) for p in pieces[:6]) + \
+        (', ...' if len(pieces) > 6 else '')
+    return (f'{len(pieces)} pieces of text ({lengths} characters'
+            + (', with a colon' if ':' in str(text) else ', no colon')
+            + ')')
+
+
 def save(env_path, key, secret):
     cfg.write_env_value(env_path, 'TT_APP_KEY', f'{key}:{secret}')
 
@@ -113,6 +155,11 @@ def _get(ask, prompt, clipboard, used):
     if copied:
         used.append(True)
     return clean(copied)
+
+
+def _crowded(text):
+    """More than one piece of text: copied with something around it."""
+    return len(str(text or '').split()) > 1
 
 
 def main(argv=None, ask=getpass.getpass, say=print,
@@ -141,6 +188,17 @@ def main(argv=None, ask=getpass.getpass, say=print,
     for _ in range(3):
         key = _get(ask, '  App key - press Enter to use the copied one: ',
                    clipboard, used)
+        if _crowded(key):
+            found = pick(key)
+            if found[0] is None:
+                say(f'  [X] what was copied holds {shape(key)}, and not '
+                    'one clear TT key and secret. In TT Setup, copy ONLY '
+                    'the Secret value (it looks like xxxxxxxx-xxxx-...:'
+                    'xxxxxxxx-xxxx-...), not its label or the whole row.')
+                say('')
+                continue
+            key = f'{found[0]}:{found[1]}'
+            say('  Found the key and its secret in what was copied.')
         if ':' in key:                     # key:secret in one go
             key, secret = (clean(p) for p in key.split(':', 1))
         elif problem(key, 'key'):
@@ -151,6 +209,8 @@ def main(argv=None, ask=getpass.getpass, say=print,
             say('  Got the key. Now copy its SECRET in TT Setup.')
             secret = _get(ask, '  Secret - press Enter to use the copied '
                           'one: ', clipboard, used)
+            if _crowded(secret) and one_id(secret):
+                secret = one_id(secret)
         why = check(key, secret)
         if why is None:
             save(env_path, key, secret)
